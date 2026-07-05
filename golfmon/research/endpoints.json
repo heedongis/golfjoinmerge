@@ -1,0 +1,112 @@
+{
+  "base_url": "https://golfmon.net/api",
+  "auth": {
+    "login": "POST /member/login_auth",
+    "token_header": "Authorization: Bearer {accessToken}",
+    "token_storage": ["sessionStorage.accessToken", "localStorage.accessToken"],
+    "app_type_header": "appType: M (mobile) | W (web)"
+  },
+  "join_list_endpoints": [
+    {
+      "path": "/booking/transfer_join_location",
+      "method": "POST",
+      "description": "지역별 조인(양도) 목록",
+      "body": {
+        "transferJoinTypeID": "조인 유형 ID",
+        "dates": "날짜 배열",
+        "location_fk": "지역 FK",
+        "latitude": "위도",
+        "longitude": "경도",
+        "teeOff": "티오프 필터",
+        "greenFee": "그린피",
+        "sort": "정렬",
+        "page": "페이지",
+        "teeOffBuckets": "시간대 버킷",
+        "joinPeopleFilters": "모집 인원 필터",
+        "caddyTypes": "캐디 유형",
+        "priceRangeTypes": "가격대",
+        "specialOptions": "특수 옵션"
+      }
+    },
+    {
+      "path": "/booking/get_transfer_join_list_by_golf",
+      "method": "POST",
+      "description": "골프장별 조인 목록",
+      "body": {
+        "transferJoinTypeID": "조인 유형 ID",
+        "latitude": "위도",
+        "longitude": "경도",
+        "teeOff": "티오프",
+        "greenFee": "그린피",
+        "sort": "정렬",
+        "page": "페이지",
+        "location_fk": "지역 FK",
+        "golfFk": "골프장 FK",
+        "dates": "날짜 배열",
+        "teeOffBuckets": "시간대 버킷",
+        "joinPeopleFilters": "모집 인원 필터",
+        "caddyTypes": "캐디 유형",
+        "priceRangeTypes": "가격대",
+        "specialOptions": "특수 옵션"
+      }
+    },
+    {
+      "path": "/booking/transfer_join_location_with_golf",
+      "method": "POST",
+      "description": "지역+골프장 조인 목록"
+    },
+    {
+      "path": "/booking/get_list_of_transfer_join_emergency",
+      "method": "POST",
+      "description": "긴급 조인 목록"
+    },
+    {
+      "path": "/booking/get_list_of_transfer_join_emergency_with_golf",
+      "method": "POST",
+      "description": "골프장별 긴급 조인 목록"
+    },
+    {
+      "path": "/booking/search_transfer_join_date",
+      "method": "POST",
+      "description": "날짜별 조인 검색"
+    },
+    {
+      "path": "/search/booking",
+      "method": "POST",
+      "description": "부킹/조인 통합 검색",
+      "body": {
+        "startDate": "시작일",
+        "boardTypeId": "게시판 유형",
+        "locationFk": "지역",
+        "golfFk": "골프장",
+        "teeOffFk": "티오프",
+        "latitude": "위도",
+        "longitude": "경도",
+        "page": "페이지",
+        "teeOffBuckets": "시간대",
+        "joinPeopleFilters": "모집 인원",
+        "caddyTypes": "캐디",
+        "priceRangeTypes": "가격대",
+        "specialOptions": "특수 옵션",
+        "sortType": "정렬"
+      }
+    },
+    {
+      "path": "/booking/schedule_list_count",
+      "method": "POST",
+      "description": "일정별 조인 건수"
+    }
+  ],
+  "member_endpoints": [
+    "POST /member/login_auth",
+    "POST /member/logout",
+    "POST /member/info",
+    "POST /member/join"
+  ],
+  "notes": [
+    "앱(com.appg.golfmon)과 웹(golfmon.net)이 동일 API(/api)를 사용",
+    "대부분 POST + JSON",
+    "조회 API도 로그인 토큰이 필요할 가능성 높음",
+    "응답 형식: { status, code, message, data }"
+  ]
+}

@@ -1,0 +1,630 @@
+from pathlib import Path
+
+
+
+from fastapi import FastAPI, HTTPException, Query
+
+from fastapi.responses import FileResponse, JSONResponse
+
+from fastapi.staticfiles import StaticFiles
+
+
+
+from cache import DEFAULT_TTL_SEC, WeekCache
+
+from filters import filter_listing_items
+
+from golfmon.fetcher import DEFAULT_DAYS as GOLFMON_DEFAULT_DAYS, GolfmonClient
+
+from golfpang.fetcher import GolfpangClient, SORT_KEYS as GOLFPANG_SORT_KEYS
+
+from merge import merge_responses, paginate_items, sort_items
+
+from teeupnjoy.fetcher import DEFAULT_DAYS, TeeupnjoyClient
+
+
+
+app = FastAPI(title="Golf Join Viewer")
+
+golfpang_client = GolfpangClient()
+
+teeupnjoy_client = TeeupnjoyClient()
+
+golfmon_client = GolfmonClient()
+
+week_cache = WeekCache()
+
+
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+PAGE_SIZE = 100
+
+
+
+
+
+def _normalize_sort(sort: str) -> str:
+
+    if sort in GOLFPANG_SORT_KEYS or sort in {"join_type", "source", "course"}:
+
+        return sort
+
+    return "date"
+
+
+
+
+
+def _golfpang_needs_live(
+    *,
+    ampm: str,
+    sector: str,
+    cust_nick: str,
+    cady_chk: str,
+) -> bool:
+    return bool(ampm or cust_nick.strip() or cady_chk)
+
+
+def _apply_listing_filters(
+    items: list[dict],
+    *,
+    rd_date: str,
+    time_from: str,
+    time_to: str,
+    region: str,
+    jitype: str,
+    clubname: str,
+) -> list[dict]:
+    return filter_listing_items(
+        items,
+        rd_date=rd_date,
+        time_from=time_from,
+        time_to=time_to,
+        region=region,
+        jitype=jitype,
+        clubname=clubname,
+    )
+
+
+
+
+
+def _paginate_sorted(
+    items: list[dict],
+    *,
+    sort: str,
+    sort_dir: str,
+    page: int,
+    meta: dict,
+    from_cache: bool,
+) -> dict:
+    sorted_items = sort_items(items, sort, descending=(sort_dir == "desc"))
+
+    result = paginate_items(sorted_items, page, PAGE_SIZE)
+
+    result.update(meta)
+
+    result["from_cache"] = from_cache
+
+    return result
+
+
+
+
+
+def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool]:
+
+    try:
+
+        data, from_cache = week_cache.get_or_fetch(
+
+            "golfmon",
+
+            lambda: {**golfmon_client.fetch_week(days=GOLFMON_DEFAULT_DAYS), "source": "golfmon"},
+
+            refresh=refresh,
+
+        )
+
+        return data, from_cache
+
+    except ValueError as exc:
+
+        if not allow_empty:
+
+            raise
+
+        return {
+
+            "items": [],
+
+            "page": 1,
+
+            "total_pages": 1,
+
+            "total_count": 0,
+
+            "fetched_count": 0,
+
+            "date_from": None,
+
+            "date_to": None,
+
+            "source": "golfmon",
+
+            "error": str(exc),
+
+        }, False
+
+
+
+
+
+def _get_teeupnjoy_week(*, refresh: bool) -> tuple[dict, bool]:
+
+    return week_cache.get_or_fetch(
+
+        "teeupnjoy",
+
+        lambda: {**teeupnjoy_client.fetch_week(days=DEFAULT_DAYS), "source": "teeupnjoy"},
+
+        refresh=refresh,
+
+    )
+
+
+
+
+
+def _get_golfpang_week(*, refresh: bool) -> tuple[dict, bool]:
+
+    return week_cache.get_or_fetch(
+
+        "golfpang",
+
+        lambda: {
+
+            **golfpang_client.fetch_week(
+                days=DEFAULT_DAYS,
+                max_pages_per_day=2,
+                sort="green_fee",
+            ),
+
+            "source": "golfpang",
+
+        },
+
+        refresh=refresh,
+
+    )
+
+
+
+
+
+@app.get("/api/joins")
+
+def get_joins(
+
+    page: int = Query(1, ge=1),
+
+    sort: str = Query("date"),
+
+    sort_dir: str = Query("asc"),
+
+    source: str = Query("all"),
+
+    site: str = Query(""),
+
+    refresh: bool = Query(False),
+
+    rd_date: str = Query(""),
+
+    time_from: str = Query(""),
+
+    time_to: str = Query(""),
+
+    ampm: str = Query(""),
+
+    sector: str = Query(""),
+
+    region: str = Query(""),
+
+    clubname: str = Query(""),
+
+    jitype: str = Query(""),
+
+    cust_nick: str = Query(""),
+
+    cady_chk: str = Query(""),
+
+):
+
+    sort = _normalize_sort(sort)
+
+    sort_dir = sort_dir if sort_dir in {"asc", "desc"} else "asc"
+
+    if site in {"all", "golfpang", "teeupnjoy", "golfmon"}:
+
+        source = site
+
+    source = source if source in {"all", "golfpang", "teeupnjoy", "golfmon"} else "all"
+
+    region_filter = region.strip() or sector.strip()
+
+    golfpang_sort = sort if sort in GOLFPANG_SORT_KEYS else "date"
+
+    golfpang_live = _golfpang_needs_live(
+
+        ampm=ampm,
+
+        sector=sector,
+
+        cust_nick=cust_nick,
+
+        cady_chk=cady_chk,
+
+    )
+
+
+
+    try:
+
+        if source == "golfpang":
+
+            if golfpang_live:
+
+                result = golfpang_client.fetch_joins(
+                    page=page,
+                    sort=golfpang_sort,
+                    rd_date=rd_date,
+                    ampm=ampm,
+                    sector=sector,
+                    clubname=clubname,
+                    jitype=jitype,
+                    cust_nick=cust_nick,
+                    cady_chk=cady_chk,
+                )
+                result["items"] = _apply_listing_filters(
+                    result["items"],
+                    rd_date=rd_date,
+                    time_from=time_from,
+                    time_to=time_to,
+                    region=region_filter,
+                    jitype=jitype,
+                    clubname=clubname,
+                )
+                result["items"] = sort_items(
+                    result["items"],
+                    sort,
+                    descending=(sort_dir == "desc"),
+                )
+                result["fetched_count"] = len(result["items"])
+                result["total_count"] = len(result["items"])
+                result["from_cache"] = False
+
+            else:
+
+                golfpang_data, from_cache = _get_golfpang_week(refresh=refresh)
+
+                items = _apply_listing_filters(
+                    golfpang_data["items"],
+                    rd_date=rd_date,
+                    time_from=time_from,
+                    time_to=time_to,
+                    region=region_filter,
+                    jitype=jitype,
+                    clubname=clubname,
+                )
+
+                result = _paginate_sorted(
+                    items,
+                    sort=sort,
+                    sort_dir=sort_dir,
+                    page=page,
+
+                    meta={
+
+                        "date_from": golfpang_data.get("date_from"),
+
+                        "date_to": golfpang_data.get("date_to"),
+
+                        "requested_source": "golfpang",
+
+                    },
+
+                    from_cache=from_cache,
+
+                )
+
+            result["requested_source"] = "golfpang"
+
+            return result
+
+
+
+        if source == "teeupnjoy":
+
+            teeupnjoy_data, from_cache = _get_teeupnjoy_week(refresh=refresh)
+
+            items = _apply_listing_filters(
+                teeupnjoy_data["items"],
+                rd_date=rd_date,
+                time_from=time_from,
+                time_to=time_to,
+                region=region_filter,
+                jitype=jitype,
+                clubname=clubname,
+            )
+
+            return _paginate_sorted(
+                items,
+                sort=sort,
+                sort_dir=sort_dir,
+                page=page,
+
+                meta={
+
+                    "date_from": teeupnjoy_data.get("date_from"),
+
+                    "date_to": teeupnjoy_data.get("date_to"),
+
+                    "requested_source": "teeupnjoy",
+
+                },
+
+                from_cache=from_cache,
+
+            )
+
+
+
+        if source == "golfmon":
+
+            golfmon_data, from_cache = _get_golfmon_week(refresh=refresh)
+
+            items = _apply_listing_filters(
+                golfmon_data["items"],
+                rd_date=rd_date,
+                time_from=time_from,
+                time_to=time_to,
+                region=region_filter,
+                jitype=jitype,
+                clubname=clubname,
+            )
+
+            result = _paginate_sorted(
+                items,
+                sort=sort,
+                sort_dir=sort_dir,
+                page=page,
+
+                meta={
+
+                    "date_from": golfmon_data.get("date_from"),
+
+                    "date_to": golfmon_data.get("date_to"),
+
+                    "requested_source": "golfmon",
+
+                },
+
+                from_cache=from_cache,
+
+            )
+
+            if golfmon_data.get("warnings"):
+
+                result["warnings"] = golfmon_data["warnings"]
+
+            return result
+
+
+
+        teeupnjoy_data, tnj_cache = _get_teeupnjoy_week(refresh=refresh)
+
+        teeupnjoy_items = _apply_listing_filters(
+            teeupnjoy_data["items"],
+            rd_date=rd_date,
+            time_from=time_from,
+            time_to=time_to,
+            region=region_filter,
+            jitype=jitype,
+            clubname=clubname,
+        )
+
+        teeupnjoy_payload = {
+
+            **teeupnjoy_data,
+
+            "items": teeupnjoy_items,
+
+            "total_count": len(teeupnjoy_items),
+
+            "source": "teeupnjoy",
+
+        }
+
+
+
+        golfmon_data, gm_cache = _get_golfmon_week(refresh=refresh, allow_empty=True)
+
+        golfmon_items = _apply_listing_filters(
+            golfmon_data["items"],
+            rd_date=rd_date,
+            time_from=time_from,
+            time_to=time_to,
+            region=region_filter,
+            jitype=jitype,
+            clubname=clubname,
+        )
+
+        golfmon_payload = {
+
+            **golfmon_data,
+
+            "items": golfmon_items,
+
+            "total_count": len(golfmon_items),
+
+            "source": "golfmon",
+
+        }
+
+
+
+        if golfpang_live:
+
+            golfpang_payload = golfpang_client.fetch_week(
+                days=DEFAULT_DAYS,
+                max_pages_per_day=2,
+                sort="green_fee",
+                rd_date=rd_date,
+                ampm=ampm,
+                sector=sector,
+                clubname=clubname,
+                jitype=jitype,
+                cust_nick=cust_nick,
+                cady_chk=cady_chk,
+            )
+            golfpang_payload["items"] = _apply_listing_filters(
+                golfpang_payload["items"],
+                rd_date=rd_date,
+                time_from=time_from,
+                time_to=time_to,
+                region=region_filter,
+                jitype=jitype,
+                clubname=clubname,
+            )
+            golfpang_payload["total_count"] = len(golfpang_payload["items"])
+            golfpang_payload["fetched_count"] = len(golfpang_payload["items"])
+            gp_cache = False
+
+        else:
+
+            golfpang_data, gp_cache = _get_golfpang_week(refresh=refresh)
+
+            golfpang_items = _apply_listing_filters(
+                golfpang_data["items"],
+                rd_date=rd_date,
+                time_from=time_from,
+                time_to=time_to,
+                region=region_filter,
+                jitype=jitype,
+                clubname=clubname,
+            )
+
+            golfpang_payload = {
+
+                **golfpang_data,
+
+                "items": golfpang_items,
+
+                "total_count": len(golfpang_items),
+
+            }
+
+
+
+        golfpang_payload["source"] = "golfpang"
+
+
+
+        result = merge_responses(
+            golfpang_payload,
+            teeupnjoy_payload,
+            golfmon_payload,
+            sort=sort,
+            sort_dir=sort_dir,
+            page=page,
+
+            page_size=PAGE_SIZE,
+
+        )
+
+        result["date_from"] = teeupnjoy_data.get("date_from")
+
+        result["date_to"] = teeupnjoy_data.get("date_to")
+
+        result["requested_source"] = "all"
+
+        result["from_cache"] = tnj_cache and gm_cache and gp_cache
+
+        if golfmon_data.get("error"):
+
+            result["golfmon_error"] = golfmon_data["error"]
+
+        return result
+
+    except ValueError as exc:
+
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+
+
+
+@app.get("/")
+
+def index():
+
+    return FileResponse(
+
+        STATIC_DIR / "index.html",
+
+        headers={"Cache-Control": "no-store"},
+
+    )
+
+
+
+
+
+@app.get("/api/health")
+
+def health():
+
+    return JSONResponse(
+
+        {
+
+            "status": "ok",
+
+            "supports_source_filter": True,
+
+            "supports_cache": True,
+
+            "cache_ttl_sec": DEFAULT_TTL_SEC,
+
+            "sources": ["all", "golfpang", "teeupnjoy", "golfmon"],
+
+        },
+
+        headers={"Cache-Control": "no-store"},
+
+    )
+
+
+
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+
+
+
+@app.on_event("shutdown")
+
+def shutdown() -> None:
+
+    golfpang_client.close()
+
+    teeupnjoy_client.close()
+
+    golfmon_client.close()
+
+    week_cache.clear()
+
+

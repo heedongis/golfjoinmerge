@@ -1,0 +1,1 @@
+const D={CADDY:"캐디",NO_CADDY:"노캐디",DRIVER_CADDY:"운전캐디",STUDENT_CADDY:"교육생캐디"},e=e=>{switch(+e){case 0:default:return D.CADDY;case 1:return D.NO_CADDY;case 2:return D.DRIVER_CADDY;case 3:return D.STUDENT_CADDY}},r=e=>{switch(e){case D.CADDY:return 0;case D.NO_CADDY:return 1;case D.DRIVER_CADDY:return 2;case D.STUDENT_CADDY:return 3;default:return 0}};export{D as C,r as a,e as g};

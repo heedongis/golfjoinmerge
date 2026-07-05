@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>골팡 조인 뷰어</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --border: #d8dee4;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --danger: #b91c1c;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --border: #334155;
+        --text: #e5e7eb;
+        --muted: #94a3b8;
+        --accent: #2dd4bf;
+        --accent-soft: #134e4a;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.6rem;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    input, select, button {
+      font: inherit;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: var(--panel);
+      color: var(--text);
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: white;
+      border-color: transparent;
+      font-weight: 600;
+    }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .meta strong {
+      color: var(--text);
+    }
+
+    .table-wrap {
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 900px;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+      white-space: nowrap;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--panel);
+      z-index: 1;
+      user-select: none;
+    }
+
+    th.sortable {
+      cursor: pointer;
+    }
+
+    th.sortable:hover {
+      background: var(--accent-soft);
+    }
+
+    th .arrow {
+      margin-left: 4px;
+      opacity: 0.5;
+      font-size: 0.75rem;
+    }
+
+    th.active .arrow {
+      opacity: 1;
+      color: var(--accent);
+    }
+
+    tbody tr:hover {
+      background: color-mix(in srgb, var(--accent-soft) 35%, transparent);
+    }
+
+    .course {
+      max-width: 220px;
+      white-space: normal;
+    }
+
+    .fee {
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 0.8rem;
+    }
+
+    .badge-source-golfpang { background: #e0e7ff; color: #3730a3; }
+    .badge-source-teeupnjoy { background: #dcfce7; color: #166534; }
+    .badge-source-golfmon { background: #ffedd5; color: #c2410c; }
+    .badge-female { background: #fce7f3; color: #be185d; }
+    .badge-male { background: #dbeafe; color: #1d4ed8; }
+    .badge-couple { background: #fef3c7; color: #b45309; }
+
+    .join-type-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .join-type-chips button {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+      font-weight: 500;
+    }
+
+    .join-type-chips button.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .date-chips button.active,
+    .time-chips button.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .filter-chips-panel {
+      grid-column: 1 / -1;
+    }
+
+    .filter-chips-panel .range-label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .date-chips,
+    .time-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .date-chips button,
+    .time-chips button {
+      background: transparent;
+      color: var(--text);
+      border-color: var(--border);
+      font-weight: 500;
+      padding: 6px 10px;
+    }
+
+    .pagination {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      margin-top: 16px;
+    }
+
+    .pagination button {
+      min-width: 40px;
+    }
+
+    .pagination button.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .status {
+      min-height: 24px;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .status.error {
+      color: var(--danger);
+    }
+
+    a.link {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a.link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>골프 조인 뷰어</h1>
+        <p class="subtitle">골팡 · 티업엔조이 · 골프몬 조인을 오늘부터 7일치 실시간으로 불러옵니다. (저장 없음)</p>
+      </div>
+      <button id="refreshBtn" type="button">새로고침</button>
+    </header>
+
+    <section class="panel">
+      <div class="filters">
+        <label>
+          출처
+          <select id="sourceFilter">
+            <option value="all">전체</option>
+            <option value="golfpang">골팡</option>
+            <option value="teeupnjoy">티업엔조이</option>
+            <option value="golfmon">골프몬</option>
+          </select>
+        </label>
+        <div class="filter-chips-panel">
+          <div class="range-label">
+            <span>날짜 (7일)</span>
+            <div class="date-chips" id="dateChips"></div>
+          </div>
+        </div>
+        <div class="filter-chips-panel">
+          <div class="range-label">
+            <span>티타임</span>
+            <div class="time-chips" id="timeChips"></div>
+          </div>
+        </div>
+        <label>
+          지역
+          <select id="regionFilter">
+            <option value="">전체</option>
+            <option value="경기북부">경기북부</option>
+            <option value="경기남부">경기남부</option>
+            <option value="강원권">강원권</option>
+            <option value="충청권">충청권</option>
+            <option value="경상권">경상권</option>
+            <option value="전라권">전라권</option>
+            <option value="제주권">제주권</option>
+          </select>
+        </label>
+        <label>
+          캐디
+          <select id="cadyChk">
+            <option value="">전체</option>
+            <option value="0">일반캐디</option>
+            <option value="1">운전캐디</option>
+            <option value="2">노캐디</option>
+            <option value="3">인턴캐디</option>
+          </select>
+        </label>
+        <label>
+          골프장
+          <input id="clubname" type="text" placeholder="골프장명">
+        </label>
+        <button id="searchBtn" type="button">검색</button>
+      </div>
+      <div class="join-type-chips" id="joinTypeChips">
+        <button type="button" class="active" data-join-type="">전체</button>
+        <button type="button" data-join-type="0">남녀무관</button>
+        <button type="button" data-join-type="2">남성요청</button>
+        <button type="button" data-join-type="3">여성요청</button>
+        <button type="button" data-join-type="1">부부커플</button>
+      </div>
+    </section>
+
+    <section class="panel toolbar">
+      <div class="meta" id="meta">불러오는 중...</div>
+      <div>
+        <button id="clientSortToggle" class="secondary" type="button">현재 페이지만 재정렬</button>
+      </div>
+    </section>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-key="source">출처<span class="arrow"></span></th>
+            <th class="sortable" data-key="region">지역<span class="arrow"></span></th>
+            <th class="sortable active" data-key="date">부킹일<span class="arrow">▲</span></th>
+            <th class="sortable" data-key="tee_time">티타임<span class="arrow"></span></th>
+            <th>포함</th>
+            <th class="sortable" data-key="golf_course">골프장<span class="arrow"></span></th>
+            <th class="sortable" data-key="holes">홀<span class="arrow"></span></th>
+            <th class="sortable" data-key="green_fee">그린피<span class="arrow"></span></th>
+            <th>캐디</th>
+            <th class="sortable" data-key="join_type">구분<span class="arrow"></span></th>
+            <th>링크</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="pagination" id="pagination"></div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const JOIN_TYPE_ORDER = {
+      "남녀무관": 0,
+      "남성요청": 1,
+      "여성요청": 2,
+      "부부커플": 3,
+    };
+
+    const state = {
+      source: "all",
+      page: 1,
+      sort: "date",
+      sortDir: "asc",
+      clientSort: null,
+      clientSortDir: "asc",
+      jitype: "",
+      selectedDate: "",
+      timePreset: "all",
+      items: [],
+      totalPages: 1,
+      totalCount: 0,
+    };
+
+    const els = {
+      tbody: document.getElementById("tbody"),
+      meta: document.getElementById("meta"),
+      status: document.getElementById("status"),
+      pagination: document.getElementById("pagination"),
+      dateChips: document.getElementById("dateChips"),
+      timeChips: document.getElementById("timeChips"),
+      regionFilter: document.getElementById("regionFilter"),
+      sourceFilter: document.getElementById("sourceFilter"),
+      cadyChk: document.getElementById("cadyChk"),
+      clubname: document.getElementById("clubname"),
+      joinTypeChips: document.getElementById("joinTypeChips"),
+    };
+
+    const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+    function formatIsoDate(date) {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    function formatShortDate(iso) {
+      const [, month, day] = iso.split("-");
+      return `${month}/${day}`;
+    }
+
+    function getWeekWindow() {
+      const start = new Date();
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 6);
+      const days = [];
+      for (let offset = 0; offset < 7; offset += 1) {
+        const date = new Date(start);
+        date.setDate(start.getDate() + offset);
+        const iso = formatIsoDate(date);
+        days.push({
+          iso,
+          label: `${formatShortDate(iso)} (${WEEKDAYS[date.getDay()]})`,
+        });
+      }
+      return {
+        start: formatIsoDate(start),
+        end: formatIsoDate(end),
+        days,
+      };
+    }
+
+    const weekWindow = getWeekWindow();
+
+    const TIME_PRESETS = [
+      { id: "all", label: "전체" },
+      { id: "dawn", label: "새벽", from: "05:00", to: "06:59" },
+      { id: "am", label: "오전", from: "07:00", to: "11:59" },
+      { id: "pm", label: "오후", from: "12:00", to: "16:59" },
+      { id: "nt", label: "야간", from: "17:00", to: "23:59" },
+    ];
+
+    function updateDateChipState() {
+      els.dateChips.querySelectorAll("button").forEach((btn) => {
+        const isAll = btn.dataset.range === "all";
+        const isActive = isAll
+          ? !state.selectedDate
+          : btn.dataset.date === state.selectedDate;
+        btn.classList.toggle("active", isActive);
+      });
+    }
+
+    function setSelectedDate(iso) {
+      state.selectedDate = iso || "";
+      updateDateChipState();
+    }
+
+    function renderDateChips() {
+      const buttons = [
+        `<button type="button" class="active" data-range="all">전체 7일</button>`,
+        ...weekWindow.days.map(
+          (day) => `<button type="button" data-date="${day.iso}">${day.label}</button>`,
+        ),
+      ];
+      els.dateChips.innerHTML = buttons.join("");
+      els.dateChips.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (btn.dataset.range === "all") {
+            setSelectedDate("");
+          } else {
+            setSelectedDate(btn.dataset.date);
+          }
+          state.page = 1;
+          loadData();
+        });
+      });
+    }
+
+    function updateTimeChipState() {
+      els.timeChips.querySelectorAll("button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.preset === state.timePreset);
+      });
+    }
+
+    function setTimePreset(presetId) {
+      state.timePreset = presetId || "all";
+      updateTimeChipState();
+    }
+
+    function getTimeQueryParams() {
+      const preset = TIME_PRESETS.find((item) => item.id === state.timePreset) || TIME_PRESETS[0];
+      if (preset.id === "all") {
+        return { from: "", to: "" };
+      }
+      return { from: preset.from, to: preset.to };
+    }
+
+    function renderTimeChips() {
+      els.timeChips.innerHTML = TIME_PRESETS.map(
+        (preset) => `<button type="button" data-preset="${preset.id}">${preset.label}</button>`,
+      ).join("");
+      els.timeChips.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setTimePreset(btn.dataset.preset);
+          state.page = 1;
+          loadData();
+        });
+      });
+      updateTimeChipState();
+    }
+
+    function joinTypeBadgeClass(joinType) {
+      if (joinType === "남성요청") return "badge badge-male";
+      if (joinType === "여성요청") return "badge badge-female";
+      if (joinType === "부부커플") return "badge badge-couple";
+      return "badge";
+    }
+
+    function sourceBadge(source) {
+      if (source === "teeupnjoy") {
+        return '<span class="badge badge-source-teeupnjoy">티업엔조이</span>';
+      }
+      if (source === "golfpang") {
+        return '<span class="badge badge-source-golfpang">골팡</span>';
+      }
+      if (source === "golfmon") {
+        return '<span class="badge badge-source-golfmon">골프몬</span>';
+      }
+      return `<span class="badge">${source || "출처미상"}</span>`;
+    }
+
+    function getSelectedSource() {
+      return els.sourceFilter.value || "all";
+    }
+
+    function validateSourceFilter(requestedSource, items, responseSource) {
+      if (requestedSource === "all") {
+        return;
+      }
+      if (responseSource && responseSource !== requestedSource) {
+        throw new Error(`서버 응답 출처(${responseSource})가 선택한 출처와 다릅니다. 서버를 재시작해 주세요.`);
+      }
+      if (!items.length) {
+        return;
+      }
+      const mismatched = items.filter((item) => item.source !== requestedSource);
+      if (mismatched.length === items.length) {
+        throw new Error("선택한 출처 데이터가 아닙니다. 페이지를 새로고침하거나 서버를 재시작해 주세요.");
+      }
+    }
+
+    function setJoinTypeFilter(value) {
+      state.jitype = value;
+      els.joinTypeChips.querySelectorAll("button").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.joinType === value);
+      });
+    }
+
+    function formatFee(value) {
+      if (value == null) return "-";
+      return `${value.toLocaleString("ko-KR")}원`;
+    }
+
+    function getQueryParams(refresh = false) {
+      const selectedSource = getSelectedSource();
+      const { from: timeFrom, to: timeTo } = getTimeQueryParams();
+      const params = new URLSearchParams({
+        site: selectedSource,
+        source: selectedSource,
+        page: String(state.page),
+        sort: state.sort,
+        sort_dir: state.sortDir,
+        rd_date: state.selectedDate || "",
+        time_from: timeFrom || "",
+        time_to: timeTo || "",
+        region: els.regionFilter.value || "",
+        jitype: state.jitype || "",
+        clubname: els.clubname.value.trim(),
+        cady_chk: els.cadyChk.value || "",
+      });
+      if (refresh) {
+        params.set("refresh", "true");
+      }
+      return params;
+    }
+
+    function compareItems(a, b, key, dir) {
+      const mul = dir === "desc" ? -1 : 1;
+      if (key === "green_fee") {
+        return ((a.green_fee ?? -1) - (b.green_fee ?? -1)) * mul;
+      }
+      if (key === "date") {
+        return a.booking_date_sort.localeCompare(b.booking_date_sort) * mul
+          || a.tee_time.localeCompare(b.tee_time) * mul;
+      }
+      if (key === "tee_time") {
+        return a.tee_time.localeCompare(b.tee_time) * mul;
+      }
+      if (key === "region") {
+        const order = {
+          "경기북부": 0,
+          "경기남부": 1,
+          "강원권": 2,
+          "충청권": 3,
+          "경상권": 4,
+          "전라권": 5,
+          "제주권": 6,
+        };
+        const ah = order[a.region] ?? 99;
+        const bh = order[b.region] ?? 99;
+        return (ah - bh) * mul || String(a.region ?? "").localeCompare(String(b.region ?? ""), "ko") * mul;
+      }
+      if (key === "source") {
+        const order = { golfpang: 0, teeupnjoy: 1, golfmon: 2 };
+        return ((order[a.source] ?? 99) - (order[b.source] ?? 99)) * mul;
+      }
+      if (key === "join_type") {
+        const ah = JOIN_TYPE_ORDER[a.join_type] ?? 99;
+        const bh = JOIN_TYPE_ORDER[b.join_type] ?? 99;
+        return (ah - bh) * mul || a.join_type.localeCompare(b.join_type, "ko") * mul;
+      }
+      if (key === "holes") {
+        const ah = parseInt(a.holes, 10) || 0;
+        const bh = parseInt(b.holes, 10) || 0;
+        return (ah - bh) * mul;
+      }
+      const av = String(a[key] ?? "");
+      const bv = String(b[key] ?? "");
+      return av.localeCompare(bv, "ko") * mul;
+    }
+
+    function renderRows(items) {
+      let rows = [...items];
+      const activeSort = state.clientSort;
+      const activeDir = state.clientSort ? state.clientSortDir : state.sortDir;
+
+      if (activeSort) {
+        rows.sort((a, b) => compareItems(a, b, activeSort, activeDir));
+      }
+
+      els.tbody.innerHTML = rows.map((item) => `
+        <tr>
+          <td>${sourceBadge(item.source)}</td>
+          <td>${item.region || "-"}</td>
+          <td>${item.booking_date}</td>
+          <td>${item.tee_time}</td>
+          <td>${item.includes || "-"}</td>
+          <td class="course">${item.golf_course}</td>
+          <td>${item.holes}</td>
+          <td class="fee">${formatFee(item.green_fee)}</td>
+          <td>${item.caddy}</td>
+          <td><span class="${joinTypeBadgeClass(item.join_type)}">${item.join_type}</span></td>
+          <td><a class="link" href="${item.source_url}" target="_blank" rel="noopener">원문</a></td>
+        </tr>
+      `).join("");
+    }
+
+    function renderPagination() {
+      const { page, totalPages } = state;
+      const buttons = [];
+
+      const addBtn = (label, targetPage, active = false, disabled = false) => {
+        buttons.push(`<button type="button" data-page="${targetPage}" ${active ? 'class="active"' : ""} ${disabled ? "disabled" : ""}>${label}</button>`);
+      };
+
+      addBtn("«", 1, false, page === 1);
+      addBtn("‹", Math.max(1, page - 1), false, page === 1);
+
+      const start = Math.max(1, page - 4);
+      const end = Math.min(totalPages, start + 9);
+      for (let i = start; i <= end; i += 1) {
+        addBtn(String(i), i, i === page);
+      }
+
+      addBtn("›", Math.min(totalPages, page + 1), false, page === totalPages);
+      addBtn("»", totalPages, false, page === totalPages);
+
+      els.pagination.innerHTML = buttons.join("");
+      els.pagination.querySelectorAll("button[data-page]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const nextPage = Number(btn.dataset.page);
+          if (!Number.isNaN(nextPage) && nextPage !== state.page) {
+            state.page = nextPage;
+            loadData();
+          }
+        });
+      });
+    }
+
+    function updateSortHeaders() {
+      document.querySelectorAll("th.sortable").forEach((th) => {
+        th.classList.remove("active");
+        th.querySelector(".arrow").textContent = "";
+      });
+
+      const active = document.querySelector(`th.sortable[data-key="${state.sort}"]`);
+      if (active) {
+        active.classList.add("active");
+        active.querySelector(".arrow").textContent = state.sortDir === "asc" ? "▲" : "▼";
+      }
+    }
+
+    async function loadData({ refresh = false } = {}) {
+      const requestedSource = getSelectedSource();
+      state.source = requestedSource;
+      els.status.textContent = refresh
+        ? "전체 데이터를 새로 불러오는 중..."
+        : requestedSource === "all"
+          ? "데이터 조회 중..."
+          : requestedSource === "golfmon"
+            ? "골프몬 데이터 조회 중..."
+            : "데이터 조회 중...";
+      els.status.classList.remove("error");
+
+      try {
+        const health = await fetch("/api/health", { cache: "no-store" });
+        if (health.ok) {
+          const healthData = await health.json();
+          if (!healthData.supports_source_filter) {
+            throw new Error("서버가 오래된 버전입니다. 서버를 재시작해 주세요.");
+          }
+        }
+
+        const response = await fetch(`/api/joins?${getQueryParams(refresh)}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.detail || `HTTP ${response.status}`);
+        }
+
+        validateSourceFilter(requestedSource, data.items || [], data.requested_source);
+        state.items = data.items;
+        state.totalPages = data.total_pages || 1;
+        state.totalCount = data.total_count ?? data.fetched_count;
+
+        renderRows(state.items);
+        renderPagination();
+        updateSortHeaders();
+
+        els.meta.innerHTML = `총 <strong>${(state.totalCount ?? 0).toLocaleString("ko-KR")}</strong>건 · `
+          + `${state.page}/${state.totalPages} 페이지 · `
+          + `현재 ${data.fetched_count}건 표시`
+          + (data.date_from && data.date_to
+            ? ` · ${data.date_from} ~ ${data.date_to}`
+            : "")
+          + (data.sources
+            ? ` · 골팡 ${data.sources.golfpang ?? 0} / 티업엔조이 ${data.sources.teeupnjoy ?? 0} / 골프몬 ${data.sources.golfmon ?? 0}`
+            : "");
+        if (data.golfmon_error) {
+          els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")} · 골프몬: ${data.golfmon_error}`;
+          els.status.classList.add("error");
+        } else {
+          const cacheLabel = data.from_cache ? " · 캐시 사용 (5분)" : " · 새로 불러옴";
+          els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")}${cacheLabel}`;
+        }
+      } catch (error) {
+        els.status.textContent = `불러오기 실패: ${error.message}`;
+        els.status.classList.add("error");
+        els.meta.textContent = "데이터를 불러오지 못했습니다.";
+      }
+    }
+
+    document.getElementById("searchBtn").addEventListener("click", () => {
+      state.source = getSelectedSource();
+      state.page = 1;
+      state.clientSort = null;
+      loadData();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => {
+      loadData({ refresh: true });
+    });
+
+    document.getElementById("clientSortToggle").addEventListener("click", () => {
+      if (!state.clientSort) {
+        state.clientSort = state.sort;
+        state.clientSortDir = "asc";
+      } else if (state.clientSortDir === "asc") {
+        state.clientSortDir = "desc";
+      } else {
+        state.clientSort = null;
+      }
+      renderRows(state.items);
+      els.status.textContent = state.clientSort
+        ? `현재 페이지를 ${state.clientSort} 기준 ${state.clientSortDir} 정렬`
+        : "서버 정렬 모드";
+    });
+
+    document.querySelectorAll("th.sortable").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (state.sort === key) {
+          state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.sort = key;
+          state.sortDir = "asc";
+        }
+        state.page = 1;
+        state.clientSort = null;
+        loadData();
+      });
+    });
+
+    els.sourceFilter.addEventListener("change", () => {
+      state.source = getSelectedSource();
+      state.page = 1;
+      state.clientSort = null;
+      loadData();
+    });
+
+    els.joinTypeChips.querySelectorAll("button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        setJoinTypeFilter(btn.dataset.joinType);
+        state.page = 1;
+        state.clientSort = null;
+        loadData();
+      });
+    });
+
+    ["regionFilter", "cadyChk"].forEach((id) => {
+      document.getElementById(id).addEventListener("change", () => {
+        state.page = 1;
+        loadData();
+      });
+    });
+
+    renderDateChips();
+    renderTimeChips();
+    loadData();
+  </script>
+</body>
+</html>

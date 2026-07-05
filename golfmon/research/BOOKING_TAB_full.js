@@ -1,0 +1,1 @@
+const e={ALL:"전체",EMERGENCY_TRANSFER:"긴급양도",NIGHT:"야간",EMERGENCY_JOIN:"긴급조인",COUPLE:"부부커플 조인"},r=r=>{switch(+r){case 1:return e.EMERGENCY_TRANSFER;case 2:return e.NIGHT;case 3:return e.EMERGENCY_JOIN;case 4:return e.COUPLE;default:return e.ALL}},E=e=>{switch(e){case"양도":return 1;case"조인":return 2;default:return 0}};export{e as B,r as a,E as g};
