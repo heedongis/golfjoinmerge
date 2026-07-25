@@ -142,6 +142,17 @@ https://golfmon.net/booking/view?id={id}&location={location_fk}&type=2
 동일 `booking_date_sort + tee_time + golf_course + green_fee` 는 1건만 유지  
 (~5,700건 → ~3,300건).
 
+## 터미널 로그
+
+`fetch_log.get_logger("golfmon")` — 날짜·지역·페이지별 진행이 출력됩니다.
+
+```text
+[golf.fetch.golfmon] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 9지역×일 2페이지, 가격낮은순)
+[golf.fetch.golfmon] 2026-07-10 경기남부 p1 +52건 (누적 52)
+[golf.fetch.golfmon] 동일 티슬롯 중복 제거 5700 → 3300건
+[golf.fetch.golfmon] 수집 완료 3300건 (18.5s)
+```
+
 ## Python 사용 예
 
 ```python

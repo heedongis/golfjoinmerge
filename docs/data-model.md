@@ -29,10 +29,10 @@
 
 | 개념 | 골팡 | 티업엔조이 | 골프몬 |
 |------|------|-----------|--------|
-| 포함 | `<img alt>` 아이콘 | API에 없음 | `식사포함`, `카트포함` (`option`에서 분리) |
+| 포함 | `<img alt>` 아이콘 | `cartFee==0` → 카트포함 | `식사포함`, `카트포함` (`option`에서 분리) |
 | 코스 | — | `bookingCourse` | — |
 | 결제 | — | — | `선입금` (`option`, `isPP`) |
-| 지역 | HTML 1열 | clubId → webMainList | 조회 지역 FK |
+| 지역 | HTML 1열 | `categoryNm` → ARE `subName` | 조회 지역 FK |
 
 ## 통일 지역 (티업엔조이 기준)
 
@@ -68,8 +68,8 @@
 
 ### 티업엔조이
 
-`webMainList.do` HTML의 `.perArea` 섹션 제목 + `data-club-id` 로 clubId → 지역 매핑.  
-이미 통일 이름(경기북부, 강원권 등)과 동일합니다.
+`GET /common/codes/ARE` 의 `codeName`(=`categoryNm`) → `subName`(통일 지역) 매핑.  
+이미 통일 이름(경기북부, 강원권 등)과 동일합니다. 상세는 [teeupnjoy.md](./teeupnjoy.md).
 
 ## 서버 필터 (`filters.py`)
 

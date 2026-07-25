@@ -41,6 +41,25 @@ FastAPI 앱 하나가 정적 UI와 JSON API를 제공합니다.
 - TTL: **300초 (5분)**
 - `refresh=true` 쿼리 시 캐시 무시 후 재 fetch
 - 골프몬만 첫 로드 **~20초** 소요 (다수 API 호출)
+- 티업엔조이/골프몬 실패 시 `source=all` 은 나머지 출처만 반환 (`teeupnjoy_error` / `golfmon_error`)
+
+### 티업엔조이 개편 (2026)
+
+구형 `/hp/join/*.do` 는 Next.js HTML만 반환합니다.  
+현재는 `https://api.teeupnjoy.com/join-public/list` 를 사용합니다. 상세는 [teeupnjoy.md](./teeupnjoy.md).
+
+### 터미널 로그 (`fetch_log.py`)
+
+`uvicorn`을 실행한 터미널(stderr)에 수집 진행이 출력됩니다.
+
+| 로거 | 출력 예 |
+|------|---------|
+| `golf.fetch.cache` | 캐시 hit/miss, fetch 완료 건수 |
+| `golf.fetch.golfpang` | 날짜·페이지별 +N건, 수집 완료 |
+| `golf.fetch.teeupnjoy` | 지역 코드 로드·일별 페이지, 수집 완료 |
+| `golf.fetch.golfmon` | 날짜·지역·페이지별 +N건, 중복 제거, 수집 완료 |
+
+캐시 히트 시 fetcher 로그는 생략되고 `캐시 히트`만 표시됩니다. `refresh=true` 또는 TTL 만료 후에는 다시 fetch 로그가 나옵니다.
 
 ### 골팡 라이브 fetch
 

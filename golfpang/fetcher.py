@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 from bs4 import BeautifulSoup
 
+from fetch_log import get_logger
 from models import JoinListing
 from regions import normalize_region
+
+_log = get_logger("golfpang")
 
 BASE_URL = "https://www.golfpang.com"
 JOIN_LIST_URL = f"{BASE_URL}/web/round/join_list.do"
@@ -215,6 +219,16 @@ class GolfpangClient:
 
         items: list[dict[str, Any]] = []
         seen: set[str] = set()
+        started = time.perf_counter()
+        date_from = day_list[0].strftime("%Y-%m-%d")
+        date_to = day_list[-1].strftime("%Y-%m-%d")
+        _log.info(
+            "7일 수집 시작 (%s ~ %s, 일 %d페이지, 정렬=%s)",
+            date_from,
+            date_to,
+            max_pages_per_day,
+            sort,
+        )
 
         for day in day_list:
             day_str = day.strftime("%Y-%m-%d")
@@ -230,15 +244,28 @@ class GolfpangClient:
                     cust_nick=cust_nick,
                     cady_chk=cady_chk,
                 )
+                page_new = 0
                 for item in response["items"]:
                     key = f"{item['id']}:{item['booking_date_sort']}:{item['tee_time']}"
                     if key in seen:
                         continue
                     seen.add(key)
                     items.append(item)
-                if page >= response.get("total_pages", 1):
+                    page_new += 1
+                total_pages = response.get("total_pages", 1)
+                _log.info(
+                    "%s p%d/%d +%d건 (누적 %d)",
+                    day_str,
+                    page,
+                    total_pages,
+                    page_new,
+                    len(items),
+                )
+                if page >= total_pages:
                     break
 
+        elapsed = time.perf_counter() - started
+        _log.info("수집 완료 %d건 (%.1fs)", len(items), elapsed)
         items.sort(key=lambda item: (item["booking_date_sort"], item["tee_time"], item["golf_course"]))
         return {
             "items": items,

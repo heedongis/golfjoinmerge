@@ -14,6 +14,17 @@ uvicorn main:app --reload --port 8765
 
 브라우저: http://127.0.0.1:8765
 
+서버를 띄운 터미널에 **3사 fetch 진행 로그**가 출력됩니다. 캐시 히트 시에는 fetch 없이 `cache` 로그만 보입니다.
+
+```text
+12:34:01 [golf.fetch.cache] golfpang 캐시 miss → fetch 시작
+12:34:01 [golf.fetch.golfpang] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 일 2페이지, 정렬=green_fee)
+12:34:02 [golf.fetch.golfpang] 2026-07-10 p1/14 +98건 (누적 98)
+...
+12:34:08 [golf.fetch.golfpang] 수집 완료 1200건 (6.2s)
+12:34:08 [golf.fetch.cache] golfpang fetch 완료 (1200건, TTL 300s)
+```
+
 ## 문서 목록
 
 | 문서 | 내용 |
@@ -21,7 +32,7 @@ uvicorn main:app --reload --port 8765
 | [architecture.md](./architecture.md) | 전체 구조, 캐시, 병합, API 서버 |
 | [data-model.md](./data-model.md) | `JoinListing` 필드, UI 필터, 지역 통일 |
 | [golfpang.md](./golfpang.md) | 골팡 API·HTML 파싱 |
-| [teeupnjoy.md](./teeupnjoy.md) | 티업엔조이 JSON API + 지역 매핑 |
+| [teeupnjoy.md](./teeupnjoy.md) | 티업엔조이 REST API (`join-public/list`) + ARE 지역 매핑 |
 | [golfmon.md](./golfmon.md) | 골프몬 REST API |
 
 ## 프로젝트 구조
@@ -34,6 +45,7 @@ golf/
 ├── filters.py           # 날짜·시간·지역·구분·골프장 필터
 ├── merge.py             # 3사 라운드로빈 병합·정렬·페이지
 ├── cache.py             # 출처별 7일치 메모리 캐시 (5분 TTL)
+├── fetch_log.py         # 터미널 fetch 로그 설정
 ├── golfpang/fetcher.py
 ├── teeupnjoy/fetcher.py
 ├── golfmon/fetcher.py
@@ -47,6 +59,7 @@ golf/
 - **조회 기간**: 오늘부터 7일 (서버 fetch 고정)
 - **UI 필터**: 날짜(7일 칩), 티타임(전체·새벽·오전·오후·야간), 지역(7개 통일), 캐디(골팡), 골프장명, 모집 구분(칩)
 - **캐시**: 첫 로드 후 5분간 재사용 (`refresh=true`로 갱신)
+- **터미널 로그**: 출처별 fetch 진행·건수·소요 시간 (`fetch_log.py`)
 - **정렬**: 컬럼 헤더 클릭, 전체 보기 시 날짜·티타임 기준 라운드로빈 병합
 
 ## API 요약

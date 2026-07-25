@@ -12,6 +12,8 @@ from fastapi.staticfiles import StaticFiles
 
 from cache import DEFAULT_TTL_SEC, WeekCache
 
+from fetch_log import setup_fetch_logging
+
 from filters import filter_listing_items
 
 from golfmon.fetcher import DEFAULT_DAYS as GOLFMON_DEFAULT_DAYS, GolfmonClient
@@ -23,6 +25,8 @@ from merge import merge_responses, paginate_items, sort_items
 from teeupnjoy.fetcher import DEFAULT_DAYS, TeeupnjoyClient
 
 
+
+setup_fetch_logging()
 
 app = FastAPI(title="Golf Join Viewer")
 
@@ -161,17 +165,47 @@ def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict
 
 
 
-def _get_teeupnjoy_week(*, refresh: bool) -> tuple[dict, bool]:
+def _get_teeupnjoy_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool]:
 
-    return week_cache.get_or_fetch(
+    try:
 
-        "teeupnjoy",
+        return week_cache.get_or_fetch(
 
-        lambda: {**teeupnjoy_client.fetch_week(days=DEFAULT_DAYS), "source": "teeupnjoy"},
+            "teeupnjoy",
 
-        refresh=refresh,
+            lambda: {**teeupnjoy_client.fetch_week(days=DEFAULT_DAYS), "source": "teeupnjoy"},
 
-    )
+            refresh=refresh,
+
+        )
+
+    except ValueError as exc:
+
+        if not allow_empty:
+
+            raise
+
+        return {
+
+            "items": [],
+
+            "page": 1,
+
+            "total_pages": 1,
+
+            "total_count": 0,
+
+            "fetched_count": 0,
+
+            "date_from": None,
+
+            "date_to": None,
+
+            "source": "teeupnjoy",
+
+            "error": str(exc),
+
+        }, False
 
 
 
@@ -422,7 +456,7 @@ def get_joins(
 
 
 
-        teeupnjoy_data, tnj_cache = _get_teeupnjoy_week(refresh=refresh)
+        teeupnjoy_data, tnj_cache = _get_teeupnjoy_week(refresh=refresh, allow_empty=True)
 
         teeupnjoy_items = _apply_listing_filters(
             teeupnjoy_data["items"],
@@ -543,13 +577,25 @@ def get_joins(
 
         )
 
-        result["date_from"] = teeupnjoy_data.get("date_from")
+        result["date_from"] = (
+            teeupnjoy_data.get("date_from")
+            or golfpang_payload.get("date_from")
+            or golfmon_data.get("date_from")
+        )
 
-        result["date_to"] = teeupnjoy_data.get("date_to")
+        result["date_to"] = (
+            teeupnjoy_data.get("date_to")
+            or golfpang_payload.get("date_to")
+            or golfmon_data.get("date_to")
+        )
 
         result["requested_source"] = "all"
 
         result["from_cache"] = tnj_cache and gm_cache and gp_cache
+
+        if teeupnjoy_data.get("error"):
+
+            result["teeupnjoy_error"] = teeupnjoy_data["error"]
 
         if golfmon_data.get("error"):
 

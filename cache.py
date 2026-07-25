@@ -3,7 +3,10 @@ from __future__ import annotations
 import time
 from typing import Any, Callable
 
+from fetch_log import get_logger
+
 DEFAULT_TTL_SEC = 300
+_log = get_logger("cache")
 
 
 class WeekCache:
@@ -36,10 +39,16 @@ class WeekCache:
         if not refresh:
             cached = self.get(key)
             if cached is not None:
+                count = cached.get("total_count", len(cached.get("items", [])))
+                _log.info("%s 캐시 히트 (%d건)", key, count)
                 return cached, True
 
+        reason = "refresh" if refresh else "miss"
+        _log.info("%s 캐시 %s → fetch 시작", key, reason)
         data = fetch_fn()
+        count = data.get("total_count", len(data.get("items", [])))
         self.set(key, data)
+        _log.info("%s fetch 완료 (%d건, TTL %ds)", key, count, self._ttl_sec)
         return data, False
 
     def clear(self) -> None:

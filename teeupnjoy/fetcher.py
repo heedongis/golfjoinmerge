@@ -1,22 +1,28 @@
 from __future__ import annotations
 
-import json
 import re
+import time
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from bs4 import BeautifulSoup
 
+from fetch_log import get_logger
 from models import JoinListing
+from regions import normalize_region
 
-BASE_URL = "https://www.teeupnjoy.com"
-MAIN_URL = f"{BASE_URL}/hp/webMain.do"
-RESLIST_URL = f"{BASE_URL}/hp/join/reslist.do"
-SEARCH_URL = f"{BASE_URL}/hp/join/hpJoinTeeTimeSearchClub.do"
-WEB_MAIN_LIST_URL = f"{BASE_URL}/hp/join/webMainList.do"
+_log = get_logger("teeupnjoy")
+
+APP_URL = "https://app.teeupnjoy.com"
+API_URL = "https://api.teeupnjoy.com"
+JOIN_LIST_PATH = "/join-public/list"
+REGION_CODES_PATH = "/common/codes/ARE"
+JOIN_PAGE_URL = f"{APP_URL}/join"
+DETAIL_URL = f"{APP_URL}/join/apply"
 
 DEFAULT_DAYS = 7
+PAGE_SIZE = 100
+MAX_PAGES_PER_DAY = 20
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -24,13 +30,6 @@ USER_AGENT = (
 )
 
 WEEKDAYS = ("월", "화", "수", "목", "금", "토", "일")
-
-RCRIT_FILTER = {
-    "0": {"10"},
-    "1": {"50"},
-    "2": {"60"},
-    "3": {"70"},
-}
 
 JOIN_TYPE_LABELS = {
     "10": "남녀무관",
@@ -64,14 +63,16 @@ def _format_tee_time(value: str) -> str:
     return f"{digits[:2]}:{digits[2:]}"
 
 
-def _parse_green_fee(value: str | None) -> int | None:
-    if not value:
+def _parse_green_fee(value: Any) -> int | None:
+    if value is None or value == "":
         return None
-    digits = re.sub(r"[^\d]", "", value)
+    if isinstance(value, (int, float)):
+        return int(value)
+    digits = re.sub(r"[^\d]", "", str(value))
     return int(digits) if digits else None
 
 
-def _parse_join_type(rcrit_cd: str, rcrit_cd_nm: str) -> str:
+def _parse_join_type(rcrit_cd: str, rcrit_cd_nm: str = "") -> str:
     if rcrit_cd in JOIN_TYPE_LABELS:
         return JOIN_TYPE_LABELS[rcrit_cd]
     if "남성" in rcrit_cd_nm:
@@ -83,35 +84,51 @@ def _parse_join_type(rcrit_cd: str, rcrit_cd_nm: str) -> str:
     return "남녀무관"
 
 
-def _parse_recruits(join_info: str | None) -> str:
-    if not join_info:
-        return ""
-    parts = join_info.split("|")
-    if len(parts) < 3:
-        return ""
-    slots = [slot.strip() for slot in parts[2].split(",") if slot.strip()]
-    open_slots = sum(1 for slot in slots if slot.upper() == "X")
-    if open_slots:
-        return f"{open_slots}명"
-    joined = parts[0].strip()
-    return f"{joined}명" if joined.isdigit() else ""
+def _parse_recruits(item: dict[str, Any]) -> str:
+    remaining = item.get("remainingSlots")
+    if remaining is not None and str(remaining).strip() != "":
+        try:
+            value = int(remaining)
+            return f"{value}명" if value > 0 else ""
+        except (TypeError, ValueError):
+            pass
+
+    reserve = item.get("reserveInwon")
+    ok_count = item.get("okUserCount")
+    try:
+        if reserve is not None and ok_count is not None:
+            open_slots = int(reserve) - int(ok_count)
+            if open_slots > 0:
+                return f"{open_slots}명"
+    except (TypeError, ValueError):
+        pass
+    return ""
 
 
-def _parse_nickname(join_info: str | None) -> str:
-    if not join_info:
-        return ""
-    parts = join_info.split("|")
-    if len(parts) < 4 or not parts[3]:
-        return ""
-    names = [name.strip() for name in parts[3].split(",") if name.strip()]
-    return names[0] if names else ""
+def _parse_holes(item: dict[str, Any]) -> str:
+    hole_name = str(item.get("holeName") or "").strip()
+    if hole_name:
+        return hole_name if hole_name.endswith("홀") else f"{hole_name}홀"
+    course = str(item.get("bookingCourse") or "")
+    match = re.search(r"(\d+)\s*홀", course)
+    if match:
+        return f"{match.group(1)}홀"
+    return "18홀"
+
+
+def _parse_includes(item: dict[str, Any]) -> str:
+    labels: list[str] = []
+    cart_fee = _parse_green_fee(item.get("cartFee"))
+    if cart_fee == 0:
+        labels.append("카트포함")
+    return ", ".join(labels)
 
 
 def _item_key(item: dict[str, Any]) -> str:
     return "|".join(
         [
             str(item.get("joinSeq", "")),
-            str(item.get("bookingSeq", "")),
+            str(item.get("bSeq", "")),
             str(item.get("clubId", "")),
             str(item.get("bookingDay", "")),
             str(item.get("bookingTime", "")),
@@ -119,14 +136,29 @@ def _item_key(item: dict[str, Any]) -> str:
     )
 
 
-def _item_to_listing(item: dict[str, Any], club_regions: dict[str, str] | None = None) -> JoinListing:
+def _item_to_listing(
+    item: dict[str, Any],
+    category_regions: dict[str, str] | None = None,
+) -> JoinListing:
     booking_day = str(item.get("bookingDay", ""))
     booking_date, booking_date_sort = _format_booking_date(booking_day)
-    join_info = item.get("joinInfo")
-    rcrit_cd = str(item.get("rcritCd", ""))
     club_id = str(item.get("clubId", ""))
-    join_seq = str(item.get("joinSeq", item.get("bookingSeq", "")))
-    region = (club_regions or {}).get(club_id, "")
+    join_seq = str(item.get("joinSeq", item.get("bSeq", "")))
+    b_seq = str(item.get("bSeq", "") or "")
+    category = str(item.get("categoryNm") or "").strip()
+    region = normalize_region(
+        "teeupnjoy",
+        (category_regions or {}).get(category, category),
+    )
+    green_fee = _parse_green_fee(item.get("greenfee"))
+    if green_fee is None:
+        green_fee = _parse_green_fee(item.get("totalFee"))
+
+    source_url = DETAIL_URL
+    if join_seq:
+        source_url = f"{DETAIL_URL}?joinSeq={join_seq}"
+        if b_seq and b_seq != "0":
+            source_url += f"&bSeq={b_seq}"
 
     return JoinListing(
         id=join_seq,
@@ -135,30 +167,19 @@ def _item_to_listing(item: dict[str, Any], club_regions: dict[str, str] | None =
         booking_date=booking_date,
         booking_date_sort=booking_date_sort,
         tee_time=_format_tee_time(str(item.get("bookingTime", ""))),
-        includes="",
-        golf_course=item.get("prName", "") or "",
-        course=item.get("bookingCourse", "") or "",
-        holes="18홀",
-        green_fee=_parse_green_fee(item.get("bookDiscount")),
+        includes=_parse_includes(item),
+        golf_course=str(item.get("clubName") or item.get("prName") or "").strip(),
+        course=str(item.get("bookingCourse") or "").strip(),
+        holes=_parse_holes(item),
+        green_fee=green_fee,
         payment_terms="",
-        nickname=_parse_nickname(join_info),
+        nickname=str(item.get("hostMemName") or "").strip(),
         caddy="-",
-        join_type=_parse_join_type(rcrit_cd, item.get("rcritCdNm", "") or ""),
-        recruits=_parse_recruits(join_info),
+        join_type=_parse_join_type(str(item.get("rcritCd", "")), str(item.get("rcritCdNm") or "")),
+        recruits=_parse_recruits(item),
         views=0,
-        source_url=f"{RESLIST_URL}?clubId={club_id}&bookingDay={booking_day}",
+        source_url=source_url,
     )
-
-
-def _flatten_result_list(result_list: Any) -> list[dict[str, Any]]:
-    if isinstance(result_list, list):
-        return result_list
-    if isinstance(result_list, dict):
-        items: list[dict[str, Any]] = []
-        for day_items in result_list.values():
-            items.extend(day_items)
-        return items
-    return []
 
 
 def _date_window(rd_date: str = "", days: int = DEFAULT_DAYS) -> tuple[datetime, datetime]:
@@ -171,120 +192,125 @@ def _date_window(rd_date: str = "", days: int = DEFAULT_DAYS) -> tuple[datetime,
     return start, end
 
 
+def _compact_dates(start: datetime, end: datetime) -> list[str]:
+    dates: list[str] = []
+    current = start
+    while current <= end:
+        dates.append(_compact_date(current))
+        current += timedelta(days=1)
+    return dates
+
+
 class TeeupnjoyClient:
     def __init__(self) -> None:
         self._client = httpx.Client(
-            headers={"User-Agent": USER_AGENT},
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "application/json, text/plain, */*",
+                "Content-Type": "application/json",
+                "accept-version": "1.0.0",
+                "Origin": APP_URL,
+                "Referer": JOIN_PAGE_URL,
+            },
             timeout=60.0,
             follow_redirects=True,
         )
+        self._session_ready = False
 
     def close(self) -> None:
         self._client.close()
 
     def _ensure_session(self) -> None:
-        self._client.get(RESLIST_URL)
-
-    def _load_club_regions(self) -> dict[str, str]:
-        response = self._client.post(
-            WEB_MAIN_LIST_URL,
-            data="",
-            headers={
-                "Referer": MAIN_URL,
-                "X-Requested-With": "XMLHttpRequest",
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-            },
-        )
-        response.raise_for_status()
-
-        soup = BeautifulSoup(response.text, "html.parser")
-        club_regions: dict[str, str] = {}
-        for section in soup.select(".perArea"):
-            title_el = section.select_one(".tit")
-            if not title_el:
-                continue
-            region = re.sub(r"\s*\d+개\s*$", "", title_el.get_text(strip=True)).strip()
-            if not region:
-                continue
-            for element in section.select("[data-club-id]"):
-                club_id = element.get("data-club-id")
-                if club_id:
-                    club_regions[str(club_id)] = region
-        return club_regions
+        if self._session_ready:
+            return
+        self._client.get(JOIN_PAGE_URL)
+        self._session_ready = True
 
     def _parse_json_response(self, response: httpx.Response) -> dict[str, Any]:
         text = response.text.strip()
         if not text.startswith("{"):
             raise ValueError("티업엔조이 응답 형식 오류")
 
-        data = json.loads(text)
+        data = response.json()
         if not data.get("success"):
             message = data.get("message") or data.get("redirect") or "티업엔조이 조회 실패"
             raise ValueError(str(message))
         return data
 
-    def _search(
-        self,
-        *,
-        booking_day: str,
-        booking_end_day: str,
-        page_index: int | None = None,
-    ) -> dict[str, Any]:
-        payload = {
-            "trgetTcYn": "Y",
-            "bookingDay": booking_day,
-            "bookingEndDay": booking_end_day,
-            "clubId": "all",
-            "joinType": "join",
-        }
-        if page_index is not None:
-            payload["pageIndex"] = str(page_index)
+    def _load_category_regions(self) -> dict[str, str]:
+        response = self._client.get(f"{API_URL}{REGION_CODES_PATH}")
+        response.raise_for_status()
+        data = self._parse_json_response(response)
+        mapping: dict[str, str] = {}
+        for code in data.get("codes") or []:
+            if not isinstance(code, dict):
+                continue
+            name = str(code.get("codeName") or "").strip()
+            region = str(code.get("subName") or "").strip()
+            if name and region:
+                mapping[name] = region
+        _log.info("지역 코드 %d개 로드", len(mapping))
+        return mapping
 
-        response = self._client.post(
-            SEARCH_URL,
-            data=payload,
-            headers={
-                "Referer": RESLIST_URL,
-                "X-Requested-With": "XMLHttpRequest",
-                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+    def _list_page(self, *, date: str, page_index: int) -> dict[str, Any]:
+        response = self._client.get(
+            f"{API_URL}{JOIN_LIST_PATH}",
+            params={
+                "pageIndex": page_index,
+                "pageSize": PAGE_SIZE,
+                "date": date,
             },
         )
         response.raise_for_status()
         return self._parse_json_response(response)
 
     def _fetch_range(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
-        first = self._search(
-            booking_day=_compact_date(start),
-            booking_end_day=_compact_date(end),
-        )
+        started = time.perf_counter()
+        date_from = start.strftime("%Y-%m-%d")
+        date_to = end.strftime("%Y-%m-%d")
+        _log.info("7일 수집 시작 (%s ~ %s)", date_from, date_to)
 
         collected: dict[str, dict[str, Any]] = {}
-        for item in _flatten_result_list(first.get("resultList")):
-            if item.get("joinSeq"):
-                collected[_item_key(item)] = item
+        for day in _compact_dates(start, end):
+            page = 0
+            day_new = 0
+            while page < MAX_PAGES_PER_DAY:
+                data = self._list_page(date=day, page_index=page)
+                items = data.get("items") or []
+                if not isinstance(items, list):
+                    break
 
-        pagination = first.get("resultListPagination", {})
-        for day, page_info in pagination.items():
-            total_pages = int(page_info.get("totalPageCount", 1) or 1)
-            for page in range(2, total_pages + 1):
-                page_data = self._search(
-                    booking_day=day,
-                    booking_end_day=day,
-                    page_index=page,
-                )
-                for item in _flatten_result_list(page_data.get("resultList")):
-                    if item.get("joinSeq"):
+                before = len(collected)
+                for item in items:
+                    if isinstance(item, dict) and item.get("joinSeq"):
                         collected[_item_key(item)] = item
+                added = len(collected) - before
+                day_new += added
+                total = data.get("totalCount")
+                has_more = bool(data.get("hasMore"))
+                _log.info(
+                    "%s p%d +%d건 (일누적 %d%s)",
+                    day,
+                    page,
+                    added,
+                    day_new,
+                    f", total={total}" if total is not None else "",
+                )
+                if not has_more or not items:
+                    break
+                page += 1
 
+        elapsed = time.perf_counter() - started
+        _log.info("수집 완료 %d건 (%.1fs)", len(collected), elapsed)
         return list(collected.values())
 
     def fetch_week(self, *, days: int = DEFAULT_DAYS) -> dict[str, Any]:
         self._ensure_session()
         start, end = _date_window(rd_date="", days=days)
 
-        club_regions = self._load_club_regions()
+        category_regions = self._load_category_regions()
         raw_items = self._fetch_range(start, end)
-        listings = [_item_to_listing(item, club_regions) for item in raw_items]
+        listings = [_item_to_listing(item, category_regions) for item in raw_items]
         listings.sort(key=lambda item: (item.booking_date_sort, item.tee_time, item.golf_course))
 
         return {

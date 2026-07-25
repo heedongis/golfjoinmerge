@@ -98,6 +98,16 @@ golfpang_client.fetch_week(days=7, max_pages_per_day=2)
 
 뷰어 기본: **7일 × 2페이지(저가순) ≈ 600~1200건**
 
+## 터미널 로그
+
+`fetch_log.get_logger("golfpang")` — 서버 실행 터미널에 출력:
+
+```text
+[golf.fetch.golfpang] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 일 2페이지, 정렬=green_fee)
+[golf.fetch.golfpang] 2026-07-10 p1/14 +98건 (누적 98)
+[golf.fetch.golfpang] 수집 완료 1200건 (6.2s)
+```
+
 ## Python 사용 예
 
 ```python

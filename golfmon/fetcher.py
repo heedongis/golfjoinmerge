@@ -8,8 +8,11 @@ from typing import Any
 
 import httpx
 
+from fetch_log import get_logger
 from models import JoinListing
 from regions import normalize_region
+
+_log = get_logger("golfmon")
 
 BASE_URL = "https://golfmon.net"
 API_URL = f"{BASE_URL}/api"
@@ -436,13 +439,25 @@ class GolfmonClient:
             if not isinstance(content, list):
                 break
 
+            before = len(collected)
             for item in content:
                 if isinstance(item, dict):
                     collected[_item_key(item)] = item
 
             pages_fetched += 1
             pagination = data.get("pagination") or {}
-            if pagination.get("last", True):
+            last = pagination.get("last", True)
+            region_name = REGION_FKS.get(location_fk, str(location_fk))
+            _log.info(
+                "%s %s p%d +%d건 (누적 %d)%s",
+                date,
+                region_name,
+                page,
+                len(collected) - before,
+                len(collected),
+                "" if not last else " [last]",
+            )
+            if last:
                 break
 
             next_page = int(pagination.get("page") or page) + 1
@@ -493,6 +508,14 @@ class GolfmonClient:
 
         date_list = _compact_dates(start, end)
         max_pages = MAX_PAGES_PER_REGION_PER_DAY
+        started = time.perf_counter()
+        _log.info(
+            "7일 수집 시작 (%s ~ %s, %d지역×일 %d페이지, 가격낮은순)",
+            start.strftime("%Y-%m-%d"),
+            end.strftime("%Y-%m-%d"),
+            len(REGION_FKS),
+            max_pages,
+        )
         raw_items, errors = self._fetch_date_range(
             date_list,
             max_pages_per_region_per_day=max_pages,
@@ -504,13 +527,22 @@ class GolfmonClient:
                 f"({errors[0]})"
             )
 
+        raw_count = len(raw_items)
         raw_items = _dedupe_same_tee_slots(raw_items)
+        if raw_count != len(raw_items):
+            _log.info("동일 티슬롯 중복 제거 %d → %d건", raw_count, len(raw_items))
+        if errors:
+            for warning in errors[:3]:
+                _log.warning("조회 경고: %s", warning)
 
         listings = [
             _item_to_listing(item, region=str(item.get("_region_name") or ""))
             for item in raw_items
         ]
         listings.sort(key=lambda item: (item.booking_date_sort, item.tee_time, item.golf_course))
+
+        elapsed = time.perf_counter() - started
+        _log.info("수집 완료 %d건 (%.1fs)", len(listings), elapsed)
 
         result = {
             "items": [item.to_dict() for item in listings],
