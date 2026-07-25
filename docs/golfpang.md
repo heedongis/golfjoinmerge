@@ -89,23 +89,24 @@ https://www.golfpang.com/web/round/join_list.do?rd_date={booking_date_sort}
 ## 7일치 수집 (`fetch_week`)
 
 ```python
-golfpang_client.fetch_week(days=7, max_pages_per_day=2)
+golfpang_client.fetch_week(days=7)
 ```
 
 - 오늘 0시 기준 `days` 일만큼 `rd_date=YYYY-MM-DD` 로 반복
-- 일별 1~2페이지 fetch, **그린피 저가 우선** (`bkOrder=rd_fee_desc`)
+- 일별 **전체 페이지** fetch (`total_pages`까지, 안전 상한 100)
+- **그린피 저가 우선** (`bkOrder=rd_fee_desc`)
 - `id:date:tee_time` 키로 중복 제거
 
-뷰어 기본: **7일 × 2페이지(저가순) ≈ 600~1200건**
+뷰어 기본: **7일 전체 ≈ 수천~1만 건** (시기에 따라 다름)
 
 ## 터미널 로그
 
 `fetch_log.get_logger("golfpang")` — 서버 실행 터미널에 출력:
 
 ```text
-[golf.fetch.golfpang] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 일 2페이지, 정렬=green_fee)
+[golf.fetch.golfpang] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 일 전체페이지 최대 100, 정렬=green_fee)
 [golf.fetch.golfpang] 2026-07-10 p1/14 +98건 (누적 98)
-[golf.fetch.golfpang] 수집 완료 1200건 (6.2s)
+[golf.fetch.golfpang] 수집 완료 7600건 (13.0s)
 ```
 
 ## Python 사용 예
@@ -119,8 +120,8 @@ client._ensure_session()
 # 단일 페이지
 result = client.fetch_joins(page=1, sort="date", rd_date="2026-07-06")
 
-# 7일치
-week = client.fetch_week(days=7, max_pages_per_day=2)
+# 7일치 전체
+week = client.fetch_week(days=7)
 print(len(week["items"]), week["date_from"], week["date_to"])
 
 client.close()
@@ -130,4 +131,5 @@ client.close()
 
 - HTML 구조 변경 시 `parse_join_table()` 수정 필요
 - `sector` 필터는 골팡 API 전용; 통합 UI의 `region` 필터는 fetch 후 `regions.py` 변환값으로 적용
-- 대량 페이지 순회 시 IP 제한 가능 → `max_pages_per_day` 로 제한
+- 전체 페이지 수집 시 요청이 많아질 수 있음 → 10분 캐시로 반복 호출 완화
+- 필요 시 `max_pages_per_day` 로 상한 지정 가능

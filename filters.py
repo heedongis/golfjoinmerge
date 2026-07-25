@@ -77,3 +77,11 @@ def filter_listing_items(
             ]
 
     return filtered
+
+
+def unique_golf_courses(items: list[dict[str, Any]]) -> list[str]:
+    names = {
+        str(item.get("golf_course") or "").strip()
+        for item in items
+    }
+    return sorted((name for name in names if name), key=lambda value: value.casefold())

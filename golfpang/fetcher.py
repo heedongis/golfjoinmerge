@@ -34,6 +34,8 @@ SORT_KEYS = {
 }
 
 DEFAULT_FETCH_SORT = "green_fee"
+# 일별 전체 페이지 수집. 안전 상한만 둠 (실제로는 total_pages 에서 조기 종료)
+DEFAULT_MAX_PAGES_PER_DAY = 100
 
 
 def _parse_date(raw: str) -> tuple[str, str]:
@@ -200,7 +202,7 @@ class GolfpangClient:
         self,
         *,
         days: int = 7,
-        max_pages_per_day: int = 2,
+        max_pages_per_day: int = DEFAULT_MAX_PAGES_PER_DAY,
         sort: str = DEFAULT_FETCH_SORT,
         rd_date: str = "",
         ampm: str = "",
@@ -223,7 +225,7 @@ class GolfpangClient:
         date_from = day_list[0].strftime("%Y-%m-%d")
         date_to = day_list[-1].strftime("%Y-%m-%d")
         _log.info(
-            "7일 수집 시작 (%s ~ %s, 일 %d페이지, 정렬=%s)",
+            "7일 수집 시작 (%s ~ %s, 일 전체페이지 최대 %d, 정렬=%s)",
             date_from,
             date_to,
             max_pages_per_day,

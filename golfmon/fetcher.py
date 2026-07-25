@@ -26,7 +26,7 @@ DEFAULT_LONGITUDE = 126.9780
 TRANSFER_JOIN_TYPE_JOIN = 2
 FETCH_SORT_PRICE_ASC = "priceAsc"
 FETCH_GREEN_FEE_PRICE_ASC = 1
-MAX_PAGES_PER_REGION_PER_DAY = 2
+MAX_PAGES_PER_REGION_PER_DAY = 100
 REQUEST_DELAY_SEC = 0.12
 MAX_RETRIES = 4
 RETRY_BACKOFF_SEC = 0.8
@@ -510,11 +510,10 @@ class GolfmonClient:
         max_pages = MAX_PAGES_PER_REGION_PER_DAY
         started = time.perf_counter()
         _log.info(
-            "7일 수집 시작 (%s ~ %s, %d지역×일 %d페이지, 가격낮은순)",
+            "7일 수집 시작 (%s ~ %s, %d지역×일 전체페이지, 가격낮은순)",
             start.strftime("%Y-%m-%d"),
             end.strftime("%Y-%m-%d"),
             len(REGION_FKS),
-            max_pages,
         )
         raw_items, errors = self._fetch_date_range(
             date_list,

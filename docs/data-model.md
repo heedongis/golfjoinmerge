@@ -80,7 +80,7 @@
 | 지역 | `region` | `item.region` 완전 일치 |
 | 날짜 | `rd_date` | `booking_date_sort` 일치 |
 | 티타임 | `time_from`, `time_to` | `tee_time` 분 단위 범위 |
-| 골프장 | `clubname` | `golf_course` 부분 일치 (대소문자 무시) |
+| 골프장 | `clubname` | `golf_course` 콤보 선택(완전 일치에 가까운 부분 일치) · 옵션은 `golf_courses` |
 | 구분 | `jitype` | 코드 → 라벨 집합 매칭 |
 
 ### UI 티타임 프리셋

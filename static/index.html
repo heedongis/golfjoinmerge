@@ -199,12 +199,25 @@
       font-size: 0.8rem;
     }
 
-    .badge-source-golfpang { background: #e0e7ff; color: #3730a3; }
-    .badge-source-teeupnjoy { background: #dcfce7; color: #166534; }
-    .badge-source-golfmon { background: #ffedd5; color: #c2410c; }
     .badge-female { background: #fce7f3; color: #be185d; }
     .badge-male { background: #dbeafe; color: #1d4ed8; }
     .badge-couple { background: #fef3c7; color: #b45309; }
+
+    .source-text {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .source-text-golfpang { color: #312e81; }
+    .source-text-teeupnjoy { color: #14532d; }
+    .source-text-golfmon { color: #9a3412; }
+
+    .badge-region-gyeonggi-north { background: #dbeafe; color: #1e40af; }
+    .badge-region-gyeonggi-south { background: #cffafe; color: #0e7490; }
+    .badge-region-gangwon { background: #dcfce7; color: #15803d; }
+    .badge-region-chungcheong { background: #fef9c3; color: #a16207; }
+    .badge-region-gyeongsang { background: #ffe4e6; color: #be123c; }
+    .badge-region-jeolla { background: #ede9fe; color: #6d28d9; }
+    .badge-region-jeju { background: #ffedd5; color: #c2410c; }
 
     .join-type-chips {
       display: flex;
@@ -358,7 +371,9 @@
         </label>
         <label>
           골프장
-          <input id="clubname" type="text" placeholder="골프장명">
+          <select id="clubname">
+            <option value="">전체</option>
+          </select>
         </label>
         <button id="searchBtn" type="button">검색</button>
       </div>
@@ -562,17 +577,59 @@
       return "badge";
     }
 
-    function sourceBadge(source) {
+    function sourceLabel(source) {
       if (source === "teeupnjoy") {
-        return '<span class="badge badge-source-teeupnjoy">티업엔조이</span>';
+        return '<span class="source-text source-text-teeupnjoy">티업엔조이</span>';
       }
       if (source === "golfpang") {
-        return '<span class="badge badge-source-golfpang">골팡</span>';
+        return '<span class="source-text source-text-golfpang">골팡</span>';
       }
       if (source === "golfmon") {
-        return '<span class="badge badge-source-golfmon">골프몬</span>';
+        return '<span class="source-text source-text-golfmon">골프몬</span>';
       }
-      return `<span class="badge">${source || "출처미상"}</span>`;
+      return `<span class="source-text">${source || "출처미상"}</span>`;
+    }
+
+    const REGION_BADGE_CLASS = {
+      "경기북부": "badge-region-gyeonggi-north",
+      "경기남부": "badge-region-gyeonggi-south",
+      "강원권": "badge-region-gangwon",
+      "충청권": "badge-region-chungcheong",
+      "경상권": "badge-region-gyeongsang",
+      "전라권": "badge-region-jeolla",
+      "제주권": "badge-region-jeju",
+    };
+
+    function regionBadge(region) {
+      if (!region) return "-";
+      const cls = REGION_BADGE_CLASS[region];
+      return `<span class="badge${cls ? " " + cls : ""}">${region}</span>`;
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function updateClubnameOptions(courses) {
+      const previous = els.clubname.value;
+      const names = Array.isArray(courses) ? courses : [];
+      const options = ['<option value="">전체</option>'].concat(
+        names.map((name) => {
+          const safe = escapeHtml(name);
+          return `<option value="${safe}">${safe}</option>`;
+        }),
+      );
+      els.clubname.innerHTML = options.join("");
+      if (previous && names.includes(previous)) {
+        els.clubname.value = previous;
+        return false;
+      }
+      els.clubname.value = "";
+      return Boolean(previous);
     }
 
     function getSelectedSource() {
@@ -621,7 +678,7 @@
         time_to: timeTo || "",
         region: els.regionFilter.value || "",
         jitype: state.jitype || "",
-        clubname: els.clubname.value.trim(),
+        clubname: els.clubname.value || "",
         cady_chk: els.cadyChk.value || "",
       });
       if (refresh) {
@@ -686,8 +743,8 @@
 
       els.tbody.innerHTML = rows.map((item) => `
         <tr>
-          <td>${sourceBadge(item.source)}</td>
-          <td>${item.region || "-"}</td>
+          <td>${sourceLabel(item.source)}</td>
+          <td>${regionBadge(item.region)}</td>
           <td>${item.booking_date}</td>
           <td>${item.tee_time}</td>
           <td>${item.includes || "-"}</td>
@@ -778,6 +835,13 @@
         state.totalPages = data.total_pages || 1;
         state.totalCount = data.total_count ?? data.fetched_count;
 
+        const clubnameCleared = updateClubnameOptions(data.golf_courses || []);
+        if (clubnameCleared) {
+          state.page = 1;
+          await loadData({ refresh });
+          return;
+        }
+
         renderRows(state.items);
         renderPagination();
         updateSortHeaders();
@@ -795,7 +859,7 @@
           els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")} · 골프몬: ${data.golfmon_error}`;
           els.status.classList.add("error");
         } else {
-          const cacheLabel = data.from_cache ? " · 캐시 사용 (5분)" : " · 새로 불러옴";
+          const cacheLabel = data.from_cache ? " · 캐시 사용 (10분)" : " · 새로 불러옴";
           els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")}${cacheLabel}`;
         }
       } catch (error) {
@@ -862,7 +926,7 @@
       });
     });
 
-    ["regionFilter", "cadyChk"].forEach((id) => {
+    ["regionFilter", "cadyChk", "clubname"].forEach((id) => {
       document.getElementById(id).addEventListener("change", () => {
         state.page = 1;
         loadData();

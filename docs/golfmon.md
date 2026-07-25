@@ -20,12 +20,12 @@
 1. GET  https://golfmon.net/booking/join     ← 쿠키·Referer
 2. for each date in [오늘 .. +6일]:
      for each location_fk in 1..9:
-       POST /api/booking/transfer_join_location  (page 1..2)
+       POST /api/booking/transfer_join_location  (page 1..N, last까지)
 3. 중복 슬롯 제거 (_dedupe_same_tee_slots)
 4. JoinListing 변환 + regions.normalize_region()
 ```
 
-약 **7일 × 9지역 × 2페이지 = 최대 126회** 요청 → 첫 로드 ~20초.
+7일 × 9지역 × (일·지역별 전체 페이지) 요청 → 첫 로드 **수십 초** 걸릴 수 있음 (10분 캐시).
 
 ## 필수 HTTP 헤더
 
@@ -147,7 +147,7 @@ https://golfmon.net/booking/view?id={id}&location={location_fk}&type=2
 `fetch_log.get_logger("golfmon")` — 날짜·지역·페이지별 진행이 출력됩니다.
 
 ```text
-[golf.fetch.golfmon] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 9지역×일 2페이지, 가격낮은순)
+[golf.fetch.golfmon] 7일 수집 시작 (2026-07-10 ~ 2026-07-16, 9지역×일 전체페이지, 가격낮은순)
 [golf.fetch.golfmon] 2026-07-10 경기남부 p1 +52건 (누적 52)
 [golf.fetch.golfmon] 동일 티슬롯 중복 제거 5700 → 3300건
 [golf.fetch.golfmon] 수집 완료 3300건 (18.5s)
@@ -168,7 +168,7 @@ client.close()
 
 - 요청 간 `0.12s` 지연
 - 403 시 세션 초기화 + 지수 백오프 재시도
-- `WeekCache` 5분 TTL로 UI 필터 반복 시 재호출 방지
+- `WeekCache` 10분 TTL로 UI 필터 반복 시 재호출 방지
 
 ## 추가 엔드포인트
 

@@ -5,7 +5,7 @@ from typing import Any, Callable
 
 from fetch_log import get_logger
 
-DEFAULT_TTL_SEC = 300
+DEFAULT_TTL_SEC = 600
 _log = get_logger("cache")
 
 

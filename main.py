@@ -14,7 +14,7 @@ from cache import DEFAULT_TTL_SEC, WeekCache
 
 from fetch_log import setup_fetch_logging
 
-from filters import filter_listing_items
+from filters import filter_listing_items, unique_golf_courses
 
 from golfmon.fetcher import DEFAULT_DAYS as GOLFMON_DEFAULT_DAYS, GolfmonClient
 
@@ -89,6 +89,33 @@ def _apply_listing_filters(
         jitype=jitype,
         clubname=clubname,
     )
+
+
+def _apply_listing_filters_with_courses(
+    items: list[dict],
+    *,
+    rd_date: str,
+    time_from: str,
+    time_to: str,
+    region: str,
+    jitype: str,
+    clubname: str,
+) -> tuple[list[dict], list[str]]:
+    base_items = filter_listing_items(
+        items,
+        rd_date=rd_date,
+        time_from=time_from,
+        time_to=time_to,
+        region=region,
+        jitype=jitype,
+        clubname="",
+    )
+    courses = unique_golf_courses(base_items)
+    if clubname.strip():
+        filtered = filter_listing_items(base_items, clubname=clubname)
+    else:
+        filtered = base_items
+    return filtered, courses
 
 
 
@@ -221,7 +248,6 @@ def _get_golfpang_week(*, refresh: bool) -> tuple[dict, bool]:
 
             **golfpang_client.fetch_week(
                 days=DEFAULT_DAYS,
-                max_pages_per_day=2,
                 sort="green_fee",
             ),
 
@@ -315,12 +341,12 @@ def get_joins(
                     rd_date=rd_date,
                     ampm=ampm,
                     sector=sector,
-                    clubname=clubname,
+                    clubname="",
                     jitype=jitype,
                     cust_nick=cust_nick,
                     cady_chk=cady_chk,
                 )
-                result["items"] = _apply_listing_filters(
+                items, golf_courses = _apply_listing_filters_with_courses(
                     result["items"],
                     rd_date=rd_date,
                     time_from=time_from,
@@ -330,19 +356,20 @@ def get_joins(
                     clubname=clubname,
                 )
                 result["items"] = sort_items(
-                    result["items"],
+                    items,
                     sort,
                     descending=(sort_dir == "desc"),
                 )
                 result["fetched_count"] = len(result["items"])
                 result["total_count"] = len(result["items"])
+                result["golf_courses"] = golf_courses
                 result["from_cache"] = False
 
             else:
 
                 golfpang_data, from_cache = _get_golfpang_week(refresh=refresh)
 
-                items = _apply_listing_filters(
+                items, golf_courses = _apply_listing_filters_with_courses(
                     golfpang_data["items"],
                     rd_date=rd_date,
                     time_from=time_from,
@@ -366,6 +393,8 @@ def get_joins(
 
                         "requested_source": "golfpang",
 
+                        "golf_courses": golf_courses,
+
                     },
 
                     from_cache=from_cache,
@@ -382,7 +411,7 @@ def get_joins(
 
             teeupnjoy_data, from_cache = _get_teeupnjoy_week(refresh=refresh)
 
-            items = _apply_listing_filters(
+            items, golf_courses = _apply_listing_filters_with_courses(
                 teeupnjoy_data["items"],
                 rd_date=rd_date,
                 time_from=time_from,
@@ -406,6 +435,8 @@ def get_joins(
 
                     "requested_source": "teeupnjoy",
 
+                    "golf_courses": golf_courses,
+
                 },
 
                 from_cache=from_cache,
@@ -418,7 +449,7 @@ def get_joins(
 
             golfmon_data, from_cache = _get_golfmon_week(refresh=refresh)
 
-            items = _apply_listing_filters(
+            items, golf_courses = _apply_listing_filters_with_courses(
                 golfmon_data["items"],
                 rd_date=rd_date,
                 time_from=time_from,
@@ -442,6 +473,8 @@ def get_joins(
 
                     "requested_source": "golfmon",
 
+                    "golf_courses": golf_courses,
+
                 },
 
                 from_cache=from_cache,
@@ -458,7 +491,7 @@ def get_joins(
 
         teeupnjoy_data, tnj_cache = _get_teeupnjoy_week(refresh=refresh, allow_empty=True)
 
-        teeupnjoy_items = _apply_listing_filters(
+        teeupnjoy_items, teeupnjoy_courses = _apply_listing_filters_with_courses(
             teeupnjoy_data["items"],
             rd_date=rd_date,
             time_from=time_from,
@@ -484,7 +517,7 @@ def get_joins(
 
         golfmon_data, gm_cache = _get_golfmon_week(refresh=refresh, allow_empty=True)
 
-        golfmon_items = _apply_listing_filters(
+        golfmon_items, golfmon_courses = _apply_listing_filters_with_courses(
             golfmon_data["items"],
             rd_date=rd_date,
             time_from=time_from,
@@ -512,17 +545,16 @@ def get_joins(
 
             golfpang_payload = golfpang_client.fetch_week(
                 days=DEFAULT_DAYS,
-                max_pages_per_day=2,
                 sort="green_fee",
                 rd_date=rd_date,
                 ampm=ampm,
                 sector=sector,
-                clubname=clubname,
+                clubname="",
                 jitype=jitype,
                 cust_nick=cust_nick,
                 cady_chk=cady_chk,
             )
-            golfpang_payload["items"] = _apply_listing_filters(
+            golfpang_items, golfpang_courses = _apply_listing_filters_with_courses(
                 golfpang_payload["items"],
                 rd_date=rd_date,
                 time_from=time_from,
@@ -531,15 +563,16 @@ def get_joins(
                 jitype=jitype,
                 clubname=clubname,
             )
-            golfpang_payload["total_count"] = len(golfpang_payload["items"])
-            golfpang_payload["fetched_count"] = len(golfpang_payload["items"])
+            golfpang_payload["items"] = golfpang_items
+            golfpang_payload["total_count"] = len(golfpang_items)
+            golfpang_payload["fetched_count"] = len(golfpang_items)
             gp_cache = False
 
         else:
 
             golfpang_data, gp_cache = _get_golfpang_week(refresh=refresh)
 
-            golfpang_items = _apply_listing_filters(
+            golfpang_items, golfpang_courses = _apply_listing_filters_with_courses(
                 golfpang_data["items"],
                 rd_date=rd_date,
                 time_from=time_from,
@@ -575,6 +608,11 @@ def get_joins(
 
             page_size=PAGE_SIZE,
 
+        )
+
+        result["golf_courses"] = sorted(
+            set(golfpang_courses) | set(teeupnjoy_courses) | set(golfmon_courses),
+            key=lambda value: value.casefold(),
         )
 
         result["date_from"] = (
