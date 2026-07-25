@@ -39,8 +39,10 @@ FastAPI 앱 하나가 정적 UI와 JSON API를 제공합니다.
 | `golfmon` | 7일 × 9지역 × **전체 페이지**, 가격 낮은순 |
 
 - TTL: **600초 (10분)**
-- `refresh=true` 쿼리 시 캐시 무시 후 재 fetch
-- 골프몬 첫 로드는 요청 수가 많아 **수십 초** 걸릴 수 있음 (10분 캐시로 재사용)
+- `refresh=true` 또는 TTL 만료 시: **이전 캐시를 바로 반환**하고 백그라운드에서 갱신 (stale-while-revalidate)
+- 캐시가 전혀 없을 때만 동기 fetch로 대기
+- 응답 `refreshing=true` 이면 UI가 주기적으로 재조회로 갱신 완료를 반영
+- 골프몬 첫 로드는 요청 수가 많아 **수십 초** 걸릴 수 있음 (10분 캐시 + 백그라운드 갱신)
 - 티업엔조이/골프몬 실패 시 `source=all` 은 나머지 출처만 반환 (`teeupnjoy_error` / `golfmon_error`)
 
 ### 티업엔조이 개편 (2026)

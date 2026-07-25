@@ -144,11 +144,11 @@ def _paginate_sorted(
 
 
 
-def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool]:
+def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool, bool]:
 
     try:
 
-        data, from_cache = week_cache.get_or_fetch(
+        return week_cache.get_or_fetch(
 
             "golfmon",
 
@@ -157,8 +157,6 @@ def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict
             refresh=refresh,
 
         )
-
-        return data, from_cache
 
     except ValueError as exc:
 
@@ -186,13 +184,13 @@ def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict
 
             "error": str(exc),
 
-        }, False
+        }, False, False
 
 
 
 
 
-def _get_teeupnjoy_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool]:
+def _get_teeupnjoy_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict, bool, bool]:
 
     try:
 
@@ -232,13 +230,13 @@ def _get_teeupnjoy_week(*, refresh: bool, allow_empty: bool = False) -> tuple[di
 
             "error": str(exc),
 
-        }, False
+        }, False, False
 
 
 
 
 
-def _get_golfpang_week(*, refresh: bool) -> tuple[dict, bool]:
+def _get_golfpang_week(*, refresh: bool) -> tuple[dict, bool, bool]:
 
     return week_cache.get_or_fetch(
 
@@ -364,10 +362,11 @@ def get_joins(
                 result["total_count"] = len(result["items"])
                 result["golf_courses"] = golf_courses
                 result["from_cache"] = False
+                result["refreshing"] = False
 
             else:
 
-                golfpang_data, from_cache = _get_golfpang_week(refresh=refresh)
+                golfpang_data, from_cache, refreshing = _get_golfpang_week(refresh=refresh)
 
                 items, golf_courses = _apply_listing_filters_with_courses(
                     golfpang_data["items"],
@@ -400,6 +399,7 @@ def get_joins(
                     from_cache=from_cache,
 
                 )
+                result["refreshing"] = refreshing
 
             result["requested_source"] = "golfpang"
 
@@ -409,7 +409,7 @@ def get_joins(
 
         if source == "teeupnjoy":
 
-            teeupnjoy_data, from_cache = _get_teeupnjoy_week(refresh=refresh)
+            teeupnjoy_data, from_cache, refreshing = _get_teeupnjoy_week(refresh=refresh)
 
             items, golf_courses = _apply_listing_filters_with_courses(
                 teeupnjoy_data["items"],
@@ -421,7 +421,7 @@ def get_joins(
                 clubname=clubname,
             )
 
-            return _paginate_sorted(
+            result = _paginate_sorted(
                 items,
                 sort=sort,
                 sort_dir=sort_dir,
@@ -442,12 +442,14 @@ def get_joins(
                 from_cache=from_cache,
 
             )
+            result["refreshing"] = refreshing
+            return result
 
 
 
         if source == "golfmon":
 
-            golfmon_data, from_cache = _get_golfmon_week(refresh=refresh)
+            golfmon_data, from_cache, refreshing = _get_golfmon_week(refresh=refresh)
 
             items, golf_courses = _apply_listing_filters_with_courses(
                 golfmon_data["items"],
@@ -480,6 +482,7 @@ def get_joins(
                 from_cache=from_cache,
 
             )
+            result["refreshing"] = refreshing
 
             if golfmon_data.get("warnings"):
 
@@ -489,7 +492,7 @@ def get_joins(
 
 
 
-        teeupnjoy_data, tnj_cache = _get_teeupnjoy_week(refresh=refresh, allow_empty=True)
+        teeupnjoy_data, tnj_cache, tnj_refreshing = _get_teeupnjoy_week(refresh=refresh, allow_empty=True)
 
         teeupnjoy_items, teeupnjoy_courses = _apply_listing_filters_with_courses(
             teeupnjoy_data["items"],
@@ -515,7 +518,7 @@ def get_joins(
 
 
 
-        golfmon_data, gm_cache = _get_golfmon_week(refresh=refresh, allow_empty=True)
+        golfmon_data, gm_cache, gm_refreshing = _get_golfmon_week(refresh=refresh, allow_empty=True)
 
         golfmon_items, golfmon_courses = _apply_listing_filters_with_courses(
             golfmon_data["items"],
@@ -567,10 +570,11 @@ def get_joins(
             golfpang_payload["total_count"] = len(golfpang_items)
             golfpang_payload["fetched_count"] = len(golfpang_items)
             gp_cache = False
+            gp_refreshing = False
 
         else:
 
-            golfpang_data, gp_cache = _get_golfpang_week(refresh=refresh)
+            golfpang_data, gp_cache, gp_refreshing = _get_golfpang_week(refresh=refresh)
 
             golfpang_items, golfpang_courses = _apply_listing_filters_with_courses(
                 golfpang_data["items"],
@@ -631,6 +635,8 @@ def get_joins(
 
         result["from_cache"] = tnj_cache and gm_cache and gp_cache
 
+        result["refreshing"] = tnj_refreshing or gm_refreshing or gp_refreshing
+
         if teeupnjoy_data.get("error"):
 
             result["teeupnjoy_error"] = teeupnjoy_data["error"]
@@ -678,6 +684,8 @@ def health():
             "supports_source_filter": True,
 
             "supports_cache": True,
+
+            "supports_background_refresh": True,
 
             "cache_ttl_sec": DEFAULT_TTL_SEC,
 

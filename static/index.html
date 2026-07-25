@@ -803,17 +803,30 @@
       }
     }
 
-    async function loadData({ refresh = false } = {}) {
+    let refreshPollTimer = null;
+
+    function scheduleRefreshPoll() {
+      if (refreshPollTimer) {
+        clearTimeout(refreshPollTimer);
+      }
+      refreshPollTimer = setTimeout(() => {
+        loadData({ silent: true });
+      }, 4000);
+    }
+
+    async function loadData({ refresh = false, silent = false } = {}) {
       const requestedSource = getSelectedSource();
       state.source = requestedSource;
-      els.status.textContent = refresh
-        ? "전체 데이터를 새로 불러오는 중..."
-        : requestedSource === "all"
-          ? "데이터 조회 중..."
-          : requestedSource === "golfmon"
-            ? "골프몬 데이터 조회 중..."
-            : "데이터 조회 중...";
-      els.status.classList.remove("error");
+      if (!silent) {
+        els.status.textContent = refresh
+          ? "이전 데이터를 보여 주며 백그라운드 갱신 중..."
+          : requestedSource === "all"
+            ? "데이터 조회 중..."
+            : requestedSource === "golfmon"
+              ? "골프몬 데이터 조회 중..."
+              : "데이터 조회 중...";
+        els.status.classList.remove("error");
+      }
 
       try {
         const health = await fetch("/api/health", { cache: "no-store" });
@@ -838,7 +851,7 @@
         const clubnameCleared = updateClubnameOptions(data.golf_courses || []);
         if (clubnameCleared) {
           state.page = 1;
-          await loadData({ refresh });
+          await loadData({ refresh, silent });
           return;
         }
 
@@ -858,14 +871,25 @@
         if (data.golfmon_error) {
           els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")} · 골프몬: ${data.golfmon_error}`;
           els.status.classList.add("error");
+        } else if (data.refreshing) {
+          els.status.textContent = `이전 데이터 표시 중 · 백그라운드 갱신 중... (${new Date().toLocaleTimeString("ko-KR")})`;
+          els.status.classList.remove("error");
+          scheduleRefreshPoll();
         } else {
+          if (refreshPollTimer) {
+            clearTimeout(refreshPollTimer);
+            refreshPollTimer = null;
+          }
           const cacheLabel = data.from_cache ? " · 캐시 사용 (10분)" : " · 새로 불러옴";
           els.status.textContent = `마지막 갱신: ${new Date().toLocaleString("ko-KR")}${cacheLabel}`;
+          els.status.classList.remove("error");
         }
       } catch (error) {
-        els.status.textContent = `불러오기 실패: ${error.message}`;
-        els.status.classList.add("error");
-        els.meta.textContent = "데이터를 불러오지 못했습니다.";
+        if (!silent) {
+          els.status.textContent = `불러오기 실패: ${error.message}`;
+          els.status.classList.add("error");
+          els.meta.textContent = "데이터를 불러오지 못했습니다.";
+        }
       }
     }
 
