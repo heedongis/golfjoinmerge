@@ -26,8 +26,8 @@
 2. GET  https://api.teeupnjoy.com/common/codes/ARE
         ← categoryNm → 통일 지역 (subName)
 3. GET  https://api.teeupnjoy.com/join-public/list
-        ?date=YYYYMMDD&pageIndex=0&pageSize=100
-        ← 오늘부터 7일, 일별 조인 JSON
+        ?date=YYYYMMDD&pageIndex=0&pageSize=100&statusFilter=recruiting
+        ← 오늘부터 7일, 일별 **모집중** 조인만
    └─ hasMore 이면 pageIndex=1..N 반복 (일당 최대 20페이지)
 ```
 
@@ -99,10 +99,11 @@ GET https://api.teeupnjoy.com/join-public/list
 | `pageIndex` | 0부터 | `0` |
 | `pageSize` | 페이지 크기 | `100` |
 | `date` | 부킹일 (`YYYYMMDD`) | `20260726` |
-| `statusFilter` | (선택) 상태 | `recruiting` 등 |
+| `statusFilter` | 모집 상태 | **`recruiting`** (모집중만, 모집마감 제외) |
 | `searchKeyword` | (선택) 검색어 | |
 
-뷰어는 `date` 를 넣어 **하루씩** 조회합니다. `date` 없이 전체 조회도 가능하지만 `hasMore` 페이지네이션이 필요합니다.
+뷰어는 `date` + `statusFilter=recruiting` 으로 **하루씩·모집중만** 조회합니다.  
+`sttusCd=20`(모집중)만 오고, `30`(모집마감)은 API에서 제외됩니다.
 
 ### 응답
 
@@ -200,5 +201,6 @@ client.close()
 ## 주의사항
 
 - 구형 `/hp/join/hpJoinTeeTimeSearchClub.do`, `webMainList.do`, `reslist.do` 는 HTML만 반환 → **사용 금지**
+- **모집마감(`sttusCd=30`)은 `statusFilter=recruiting` 으로 수집 단계에서 제외**
 - ARE 코드 로드 실패 시 `categoryNm` 원문이 `region` 에 남을 수 있음
 - `source=all` 에서 티업엔조이만 실패하면 `teeupnjoy_error` 와 함께 골팡·골프몬만 반환

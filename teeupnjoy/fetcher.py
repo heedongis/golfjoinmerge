@@ -23,6 +23,8 @@ DETAIL_URL = f"{APP_URL}/join/apply"
 DEFAULT_DAYS = 7
 PAGE_SIZE = 100
 MAX_PAGES_PER_DAY = 20
+# 모집중만 (모집마감/완료 제외). API: statusFilter=recruiting → sttusCd=20
+STATUS_FILTER_RECRUITING = "recruiting"
 
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -259,6 +261,7 @@ class TeeupnjoyClient:
                 "pageIndex": page_index,
                 "pageSize": PAGE_SIZE,
                 "date": date,
+                "statusFilter": STATUS_FILTER_RECRUITING,
             },
         )
         response.raise_for_status()
