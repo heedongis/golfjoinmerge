@@ -671,6 +671,24 @@ def index():
 
 
 
+@app.get("/favicon.ico")
+
+def favicon():
+
+    return FileResponse(
+
+        STATIC_DIR / "favicon.svg",
+
+        media_type="image/svg+xml",
+
+        headers={"Cache-Control": "public, max-age=86400"},
+
+    )
+
+
+
+
+
 @app.get("/api/health")
 
 def health():
