@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from fetch_log import get_logger
@@ -10,11 +11,18 @@ DEFAULT_TTL_SEC = 600
 _log = get_logger("cache")
 
 
+@dataclass
+class _SyncFetch:
+    done: threading.Event = field(default_factory=threading.Event)
+    error: BaseException | None = None
+
+
 class WeekCache:
     def __init__(self, ttl_sec: int = DEFAULT_TTL_SEC) -> None:
         self._ttl_sec = ttl_sec
         self._entries: dict[str, dict[str, Any]] = {}
         self._refreshing: set[str] = set()
+        self._sync_fetches: dict[str, _SyncFetch] = {}
         self._lock = threading.Lock()
 
     def get(self, key: str) -> tuple[dict[str, Any] | None, bool]:
@@ -101,14 +109,46 @@ class WeekCache:
             return cached, True, True
 
         reason = "refresh" if refresh else "miss"
+        with self._lock:
+            sync = self._sync_fetches.get(key)
+            if sync is not None:
+                follower = True
+            else:
+                sync = _SyncFetch()
+                self._sync_fetches[key] = sync
+                follower = False
+
+        if follower:
+            _log.info("%s 캐시 %s → 진행 중인 fetch 대기", key, reason)
+            if not sync.done.wait(timeout=600):
+                _log.warning("%s fetch 대기 시간 초과", key)
+            cached, _ = self.get(key)
+            if cached is not None:
+                count = cached.get("total_count", len(cached.get("items", [])))
+                _log.info("%s fetch 대기 완료 (%d건)", key, count)
+                return cached, True, self.is_refreshing(key)
+            if sync.error is not None:
+                raise sync.error
+            return self.get_or_fetch(key, fetch_fn, refresh=refresh)
+
         _log.info("%s 캐시 %s → 동기 fetch 시작 (기존 캐시 없음)", key, reason)
-        data = fetch_fn()
-        count = data.get("total_count", len(data.get("items", [])))
-        self.set(key, data)
-        _log.info("%s fetch 완료 (%d건, TTL %ds)", key, count, self._ttl_sec)
-        return data, False, False
+        try:
+            data = fetch_fn()
+            count = data.get("total_count", len(data.get("items", [])))
+            self.set(key, data)
+            _log.info("%s fetch 완료 (%d건, TTL %ds)", key, count, self._ttl_sec)
+            return data, False, False
+        except BaseException as exc:
+            sync.error = exc
+            raise
+        finally:
+            sync.done.set()
+            with self._lock:
+                if self._sync_fetches.get(key) is sync:
+                    self._sync_fetches.pop(key, None)
 
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()
             self._refreshing.clear()
+            self._sync_fetches.clear()

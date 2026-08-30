@@ -347,6 +347,8 @@ class GolfmonClient:
             raise ValueError("골프몬 API 접근이 차단되었습니다(403).")
         if response.status_code == 401:
             raise ValueError("골프몬 API 인증 오류(401)입니다.")
+        if response.status_code == 429:
+            raise ValueError("골프몬 API 요청 한도 초과(429).")
         response.raise_for_status()
 
         text = response.text.strip()
@@ -403,7 +405,13 @@ class GolfmonClient:
                 return payload.get("data") or {}
             except ValueError as exc:
                 last_error = exc
-                if "403" not in str(exc) or attempt >= MAX_RETRIES - 1:
+                msg = str(exc)
+                if "429" in msg and attempt < MAX_RETRIES - 1:
+                    wait = RETRY_BACKOFF_SEC * (2 ** attempt)
+                    _log.warning("429 rate limit, %.1fs 후 재시도 (%d/%d)", wait, attempt + 1, MAX_RETRIES)
+                    time.sleep(wait)
+                    continue
+                if "403" not in msg or attempt >= MAX_RETRIES - 1:
                     raise
                 self._reset_session()
                 time.sleep(RETRY_BACKOFF_SEC * (attempt + 1))

@@ -2,6 +2,8 @@ from pathlib import Path
 
 
 
+import httpx
+
 from fastapi import FastAPI, HTTPException, Query
 
 from fastapi.responses import FileResponse, JSONResponse
@@ -158,11 +160,11 @@ def _get_golfmon_week(*, refresh: bool, allow_empty: bool = False) -> tuple[dict
 
         )
 
-    except ValueError as exc:
+    except (ValueError, httpx.HTTPStatusError) as exc:
 
         if not allow_empty:
 
-            raise
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
         return {
 
@@ -204,11 +206,11 @@ def _get_teeupnjoy_week(*, refresh: bool, allow_empty: bool = False) -> tuple[di
 
         )
 
-    except ValueError as exc:
+    except (ValueError, httpx.HTTPStatusError) as exc:
 
         if not allow_empty:
 
-            raise
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
         return {
 
