@@ -77,11 +77,21 @@
 
 | 필터 | 파라미터 | 동작 |
 |------|----------|------|
-| 지역 | `region` | `item.region` 완전 일치 |
+| 지역 | `region` | 쉼표 구분 복수. `item.region` 이 목록에 포함 |
+| 캐디 | `cady_chk` | 쉼표 구분 복수. `item.caddy` 텍스트 매칭 (3사 공통) |
 | 날짜 | `rd_date` | `booking_date_sort` 일치 |
 | 티타임 | `time_from`, `time_to` | `tee_time` 분 단위 범위 |
-| 골프장 | `clubname` | `golf_course` 콤보 선택(완전 일치에 가까운 부분 일치) · 옵션은 `golf_courses` |
+| 골프장 | `clubname` | `golf_course` 콤보 선택 · 옵션은 `golf_courses` |
 | 구분 | `jitype` | 코드 → 라벨 집합 매칭 |
+
+### 캐디 코드 (`cady_chk`)
+
+| 코드 | 매칭 텍스트 (예) |
+|------|------------------|
+| `0` | 일반캐디, 캐디 |
+| `1` | 운전캐디, 드카 |
+| `2` | 노캐디 |
+| `3` | 인턴캐디, 교육생캐디 |
 
 ### UI 티타임 프리셋
 

@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 
 
@@ -16,7 +17,9 @@ from cache import DEFAULT_TTL_SEC, WeekCache
 
 from fetch_log import setup_fetch_logging
 
-from filters import filter_listing_items, unique_golf_courses
+from filters import _parse_csv_param, filter_listing_items, unique_golf_courses
+
+from geocode import geocode_golf_course
 
 from golfmon.fetcher import DEFAULT_DAYS as GOLFMON_DEFAULT_DAYS, GolfmonClient
 
@@ -27,6 +30,20 @@ from merge import merge_responses, paginate_items, sort_items
 from teeupnjoy.fetcher import DEFAULT_DAYS, TeeupnjoyClient
 
 
+
+def _load_dotenv() -> None:
+    env_path = Path(__file__).resolve().parent / ".env"
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = stripped.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
 
 setup_fetch_logging()
 
@@ -67,9 +84,8 @@ def _golfpang_needs_live(
     ampm: str,
     sector: str,
     cust_nick: str,
-    cady_chk: str,
 ) -> bool:
-    return bool(ampm or cust_nick.strip() or cady_chk)
+    return bool(ampm or cust_nick.strip())
 
 
 def _apply_listing_filters(
@@ -78,18 +94,20 @@ def _apply_listing_filters(
     rd_date: str,
     time_from: str,
     time_to: str,
-    region: str,
+    regions: list[str],
     jitype: str,
     clubname: str,
+    cady_chk: str,
 ) -> list[dict]:
     return filter_listing_items(
         items,
         rd_date=rd_date,
         time_from=time_from,
         time_to=time_to,
-        region=region,
+        regions=regions,
         jitype=jitype,
         clubname=clubname,
+        cady_chk=cady_chk,
     )
 
 
@@ -99,18 +117,20 @@ def _apply_listing_filters_with_courses(
     rd_date: str,
     time_from: str,
     time_to: str,
-    region: str,
+    regions: list[str],
     jitype: str,
     clubname: str,
+    cady_chk: str,
 ) -> tuple[list[dict], list[str]]:
     base_items = filter_listing_items(
         items,
         rd_date=rd_date,
         time_from=time_from,
         time_to=time_to,
-        region=region,
+        regions=regions,
         jitype=jitype,
         clubname="",
+        cady_chk=cady_chk,
     )
     courses = unique_golf_courses(base_items)
     if clubname.strip():
@@ -311,7 +331,9 @@ def get_joins(
 
     source = source if source in {"all", "golfpang", "teeupnjoy", "golfmon"} else "all"
 
-    region_filter = region.strip() or sector.strip()
+    region_list = _parse_csv_param(region)
+    if not region_list and sector.strip():
+        region_list = [sector.strip()]
 
     golfpang_sort = sort if sort in GOLFPANG_SORT_KEYS else "date"
 
@@ -322,8 +344,6 @@ def get_joins(
         sector=sector,
 
         cust_nick=cust_nick,
-
-        cady_chk=cady_chk,
 
     )
 
@@ -344,16 +364,16 @@ def get_joins(
                     clubname="",
                     jitype=jitype,
                     cust_nick=cust_nick,
-                    cady_chk=cady_chk,
                 )
                 items, golf_courses = _apply_listing_filters_with_courses(
                     result["items"],
                     rd_date=rd_date,
                     time_from=time_from,
                     time_to=time_to,
-                    region=region_filter,
+                    regions=region_list,
                     jitype=jitype,
                     clubname=clubname,
+                    cady_chk=cady_chk,
                 )
                 result["items"] = sort_items(
                     items,
@@ -375,9 +395,10 @@ def get_joins(
                     rd_date=rd_date,
                     time_from=time_from,
                     time_to=time_to,
-                    region=region_filter,
+                    regions=region_list,
                     jitype=jitype,
                     clubname=clubname,
+                    cady_chk=cady_chk,
                 )
 
                 result = _paginate_sorted(
@@ -418,9 +439,10 @@ def get_joins(
                 rd_date=rd_date,
                 time_from=time_from,
                 time_to=time_to,
-                region=region_filter,
+                regions=region_list,
                 jitype=jitype,
                 clubname=clubname,
+                cady_chk=cady_chk,
             )
 
             result = _paginate_sorted(
@@ -458,9 +480,10 @@ def get_joins(
                 rd_date=rd_date,
                 time_from=time_from,
                 time_to=time_to,
-                region=region_filter,
+                regions=region_list,
                 jitype=jitype,
                 clubname=clubname,
+                cady_chk=cady_chk,
             )
 
             result = _paginate_sorted(
@@ -501,9 +524,10 @@ def get_joins(
             rd_date=rd_date,
             time_from=time_from,
             time_to=time_to,
-            region=region_filter,
+            regions=region_list,
             jitype=jitype,
             clubname=clubname,
+            cady_chk=cady_chk,
         )
 
         teeupnjoy_payload = {
@@ -527,9 +551,10 @@ def get_joins(
             rd_date=rd_date,
             time_from=time_from,
             time_to=time_to,
-            region=region_filter,
+            regions=region_list,
             jitype=jitype,
             clubname=clubname,
+            cady_chk=cady_chk,
         )
 
         golfmon_payload = {
@@ -557,16 +582,16 @@ def get_joins(
                 clubname="",
                 jitype=jitype,
                 cust_nick=cust_nick,
-                cady_chk=cady_chk,
             )
             golfpang_items, golfpang_courses = _apply_listing_filters_with_courses(
                 golfpang_payload["items"],
                 rd_date=rd_date,
                 time_from=time_from,
                 time_to=time_to,
-                region=region_filter,
+                regions=region_list,
                 jitype=jitype,
                 clubname=clubname,
+                cady_chk=cady_chk,
             )
             golfpang_payload["items"] = golfpang_items
             golfpang_payload["total_count"] = len(golfpang_items)
@@ -583,9 +608,10 @@ def get_joins(
                 rd_date=rd_date,
                 time_from=time_from,
                 time_to=time_to,
-                region=region_filter,
+                regions=region_list,
                 jitype=jitype,
                 clubname=clubname,
+                cady_chk=cady_chk,
             )
 
             golfpang_payload = {
@@ -682,6 +708,28 @@ def favicon():
         STATIC_DIR / "favicon.svg",
 
         media_type="image/svg+xml",
+
+        headers={"Cache-Control": "public, max-age=86400"},
+
+    )
+
+
+
+
+
+@app.get("/api/geocode")
+
+def geocode(
+
+    golf_course: str = Query(..., min_length=1),
+
+    region: str = Query(""),
+
+):
+
+    return JSONResponse(
+
+        geocode_golf_course(golf_course, region),
 
         headers={"Cache-Control": "public, max-age=86400"},
 

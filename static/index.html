@@ -6,6 +6,7 @@
   <title>골팡 조인 뷰어</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/favicon.svg">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <style>
     :root {
       color-scheme: light dark;
@@ -276,6 +277,207 @@
       padding: 6px 10px;
     }
 
+    .filter-popover-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .filter-popover-trigger {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+
+    .filter-popover-trigger.open,
+    .filter-popover-trigger:hover {
+      border-color: var(--accent);
+    }
+
+    .filter-popover-trigger.open {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-soft) 75%, transparent);
+    }
+
+    .filter-popover-trigger.has-value {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .filter-popover-trigger-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .filter-popover-caret {
+      flex: 0 0 auto;
+      font-size: 0.7rem;
+      opacity: 0.65;
+      transition: transform 0.15s ease;
+    }
+
+    .filter-popover-trigger.open .filter-popover-caret {
+      transform: rotate(180deg);
+    }
+
+    .filter-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 30;
+    }
+
+    .filter-popover-wide {
+      width: 320px;
+      max-width: calc(100vw - 48px);
+    }
+
+    .filter-popover-compact {
+      width: 252px;
+      max-width: calc(100vw - 48px);
+    }
+
+    .filter-popover-bubble {
+      position: relative;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    }
+
+    .filter-popover-bubble::before {
+      content: "";
+      position: absolute;
+      top: -6px;
+      left: 24px;
+      width: 11px;
+      height: 11px;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+      transform: rotate(45deg);
+    }
+
+    .filter-popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--accent-soft) 28%, var(--panel));
+    }
+
+    .filter-popover-title {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .filter-popover-subtitle {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .filter-popover-body {
+      padding: 8px;
+    }
+
+    .checkbox-group {
+      display: grid;
+      gap: 6px;
+    }
+
+    .checkbox-group.region-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .checkbox-group.cady-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .filter-popover-option {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--text);
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .filter-popover-option:hover {
+      background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+    }
+
+    .filter-popover-option:has(input:checked) {
+      background: var(--accent-soft);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+
+    .filter-popover-option input[type="checkbox"] {
+      flex: 0 0 15px;
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+
+    .filter-popover-option-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.86rem;
+      line-height: 1.2;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .filter-popover-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 10px 10px;
+      border-top: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg) 45%, var(--panel));
+    }
+
+    .filter-popover-actions button {
+      min-width: 64px;
+      padding: 6px 10px;
+      font-size: 0.82rem;
+      border-radius: 7px;
+    }
+
+    .filter-popover-actions button[data-action="apply"] {
+      font-weight: 700;
+    }
+
     .pagination {
       display: flex;
       gap: 8px;
@@ -313,6 +515,72 @@
     a.link:hover {
       text-decoration: underline;
     }
+
+    tbody tr.data-row {
+      cursor: pointer;
+    }
+
+    tbody tr.data-row:hover {
+      background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+    }
+
+    tbody tr.data-row.selected {
+      background: var(--accent-soft);
+    }
+
+    tbody tr.data-row.selected td {
+      border-bottom-color: transparent;
+    }
+
+    tr.map-expand-row td {
+      padding: 0;
+      background: var(--panel);
+    }
+
+    .map-inline {
+      padding: 12px 14px 14px;
+      border-top: 2px solid var(--accent);
+      animation: mapExpand 0.18s ease-out;
+    }
+
+    @keyframes mapExpand {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .map-inline-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .map-inline-title {
+      font-weight: 600;
+    }
+
+    .map-inline-meta {
+      margin-left: 8px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 400;
+    }
+
+    .inline-map-container {
+      width: 100%;
+      height: 280px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #dbeafe;
+    }
+
+    .map-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
   </style>
 </head>
 <body>
@@ -348,29 +616,50 @@
             <div class="time-chips" id="timeChips"></div>
           </div>
         </div>
-        <label>
-          지역
-          <select id="regionFilter">
-            <option value="">전체</option>
-            <option value="경기북부">경기북부</option>
-            <option value="경기남부">경기남부</option>
-            <option value="강원권">강원권</option>
-            <option value="충청권">충청권</option>
-            <option value="경상권">경상권</option>
-            <option value="전라권">전라권</option>
-            <option value="제주권">제주권</option>
-          </select>
-        </label>
-        <label>
-          캐디
-          <select id="cadyChk">
-            <option value="">전체</option>
-            <option value="0">일반캐디</option>
-            <option value="1">운전캐디</option>
-            <option value="2">노캐디</option>
-            <option value="3">인턴캐디</option>
-          </select>
-        </label>
+        <div class="filter-popover-wrap">
+          <span>지역</span>
+          <button type="button" class="filter-popover-trigger" id="regionTrigger" aria-expanded="false">
+            <span class="filter-popover-trigger-text" id="regionTriggerText">전체</span>
+            <span class="filter-popover-caret">▾</span>
+          </button>
+          <div class="filter-popover filter-popover-wide" id="regionPopover" hidden>
+            <div class="filter-popover-bubble">
+              <div class="filter-popover-head">
+                <p class="filter-popover-title">지역</p>
+                <p class="filter-popover-subtitle">복수 선택</p>
+              </div>
+              <div class="filter-popover-body">
+                <div class="checkbox-group region-grid" id="regionChecks"></div>
+              </div>
+              <div class="filter-popover-actions">
+                <button type="button" class="secondary" data-action="reset">초기화</button>
+                <button type="button" data-action="apply">선택</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="filter-popover-wrap">
+          <span>캐디</span>
+          <button type="button" class="filter-popover-trigger" id="cadyTrigger" aria-expanded="false">
+            <span class="filter-popover-trigger-text" id="cadyTriggerText">전체</span>
+            <span class="filter-popover-caret">▾</span>
+          </button>
+          <div class="filter-popover filter-popover-compact" id="cadyPopover" hidden>
+            <div class="filter-popover-bubble">
+              <div class="filter-popover-head">
+                <p class="filter-popover-title">캐디</p>
+                <p class="filter-popover-subtitle">복수 선택</p>
+              </div>
+              <div class="filter-popover-body">
+                <div class="checkbox-group cady-grid" id="cadyChecks"></div>
+              </div>
+              <div class="filter-popover-actions">
+                <button type="button" class="secondary" data-action="reset">초기화</button>
+                <button type="button" data-action="apply">선택</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <label>
           골프장
           <select id="clubname">
@@ -420,6 +709,7 @@
     <div class="status" id="status"></div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     const JOIN_TYPE_ORDER = {
       "남녀무관": 0,
@@ -441,7 +731,28 @@
       items: [],
       totalPages: 1,
       totalCount: 0,
+      selectedRegions: [],
+      selectedCady: [],
     };
+
+    const REGION_FILTER_OPTIONS = [
+      { value: "경기북부", label: "경기북부" },
+      { value: "경기남부", label: "경기남부" },
+      { value: "강원권", label: "강원권" },
+      { value: "충청권", label: "충청권" },
+      { value: "경상권", label: "경상권" },
+      { value: "전라권", label: "전라권" },
+      { value: "제주권", label: "제주권" },
+    ];
+
+    const CADY_FILTER_OPTIONS = [
+      { value: "0", label: "일반캐디" },
+      { value: "1", label: "운전캐디" },
+      { value: "2", label: "노캐디" },
+      { value: "3", label: "인턴캐디" },
+    ];
+
+    const filterPopoverControllers = [];
 
     const els = {
       tbody: document.getElementById("tbody"),
@@ -450,11 +761,24 @@
       pagination: document.getElementById("pagination"),
       dateChips: document.getElementById("dateChips"),
       timeChips: document.getElementById("timeChips"),
-      regionFilter: document.getElementById("regionFilter"),
       sourceFilter: document.getElementById("sourceFilter"),
-      cadyChk: document.getElementById("cadyChk"),
+      regionChecks: document.getElementById("regionChecks"),
+      regionTrigger: document.getElementById("regionTrigger"),
+      regionTriggerText: document.getElementById("regionTriggerText"),
+      regionPopover: document.getElementById("regionPopover"),
+      cadyChecks: document.getElementById("cadyChecks"),
+      cadyTrigger: document.getElementById("cadyTrigger"),
+      cadyTriggerText: document.getElementById("cadyTriggerText"),
+      cadyPopover: document.getElementById("cadyPopover"),
       clubname: document.getElementById("clubname"),
       joinTypeChips: document.getElementById("joinTypeChips"),
+    };
+
+    const mapState = {
+      map: null,
+      marker: null,
+      selectedKey: null,
+      requestId: 0,
     };
 
     const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -661,9 +985,265 @@
       });
     }
 
+    function rowKey(item) {
+      return `${item.source}|${item.id}|${item.golf_course}|${item.booking_date_sort}|${item.tee_time}`;
+    }
+
+    function escapeHtml(text) {
+      return String(text ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[char]);
+    }
+
+    function buildMapSearchQuery(item) {
+      return [item.golf_course, "골프장"].filter(Boolean).join(" ");
+    }
+
+    function getDisplayRows(items) {
+      let rows = [...items];
+      const activeSort = state.clientSort;
+      const activeDir = state.clientSort ? state.clientSortDir : state.sortDir;
+      if (activeSort) {
+        rows.sort((a, b) => compareItems(a, b, activeSort, activeDir));
+      }
+      return rows;
+    }
+
+    function destroyMap() {
+      if (mapState.map) {
+        mapState.map.remove();
+        mapState.map = null;
+        mapState.marker = null;
+      }
+    }
+
+    function collapseMap() {
+      mapState.selectedKey = null;
+      destroyMap();
+    }
+
+    function renderMapExpandRow(item) {
+      const query = encodeURIComponent(buildMapSearchQuery(item));
+      return `
+        <tr class="map-expand-row">
+          <td colspan="11">
+            <div class="map-inline">
+              <div class="map-inline-header">
+                <div>
+                  <span class="map-inline-title">${escapeHtml(item.golf_course)}</span>
+                  <span class="map-inline-meta">${escapeHtml(item.region || "-")} · ${escapeHtml(item.booking_date)} ${escapeHtml(item.tee_time || "")}</span>
+                </div>
+                <a class="link" href="https://map.naver.com/v5/search/${query}" target="_blank" rel="noopener">네이버 지도에서 보기</a>
+              </div>
+              <div class="inline-map-container" id="inlineMapHost"></div>
+              <p class="map-note" id="inlineMapNote">위치를 불러오는 중...</p>
+            </div>
+          </td>
+        </tr>
+      `;
+    }
+
+    async function loadInlineMap(item) {
+      const host = document.getElementById("inlineMapHost");
+      const note = document.getElementById("inlineMapNote");
+      if (!host || !note) {
+        return;
+      }
+
+      const requestId = ++mapState.requestId;
+      try {
+        const params = new URLSearchParams({
+          golf_course: item.golf_course || "",
+          region: item.region || "",
+        });
+        const response = await fetch(`/api/geocode?${params.toString()}`);
+        if (!response.ok) {
+          throw new Error(`지도 조회 실패 (${response.status})`);
+        }
+        const data = await response.json();
+        if (requestId !== mapState.requestId || mapState.selectedKey !== rowKey(item)) {
+          return;
+        }
+
+        const lat = Number(data.latitude);
+        const lng = Number(data.longitude);
+        const zoom = data.precision === "exact" ? 15 : 10;
+
+        destroyMap();
+        mapState.map = L.map(host, { zoomControl: true, attributionControl: true });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(mapState.map);
+        mapState.marker = L.marker([lat, lng]).addTo(mapState.map);
+        mapState.marker.bindPopup(`<strong>${escapeHtml(item.golf_course || "골프장")}</strong><br>${escapeHtml(data.label || item.region || "")}`).openPopup();
+        mapState.map.setView([lat, lng], zoom);
+
+        if (data.precision === "exact" && data.provider === "naver") {
+          note.textContent = "네이버 지역 검색 결과 위치입니다.";
+        } else if (data.precision === "exact") {
+          note.textContent = "골프장 위치를 표시했습니다.";
+        } else {
+          note.textContent = "정확한 좌표를 찾지 못해 지역 중심을 표시했습니다. 네이버 지도 링크를 이용해 주세요.";
+        }
+
+        setTimeout(() => mapState.map?.invalidateSize(), 0);
+      } catch (error) {
+        if (requestId !== mapState.requestId) {
+          return;
+        }
+        note.textContent = `위치를 불러오지 못했습니다: ${error.message}`;
+      }
+    }
+
+    function toggleRowMap(item) {
+      const key = rowKey(item);
+      if (mapState.selectedKey === key) {
+        collapseMap();
+        renderRows(state.items);
+        return;
+      }
+
+      destroyMap();
+      mapState.selectedKey = key;
+      renderRows(state.items);
+      loadInlineMap(item);
+    }
+
+    function bindRowEvents() {
+      els.tbody.querySelectorAll("tr.data-row").forEach((row) => {
+        row.addEventListener("click", (event) => {
+          if (event.target.closest("a")) {
+            return;
+          }
+          const item = state.items.find((candidate) => rowKey(candidate) === row.dataset.rowKey);
+          if (item) {
+            toggleRowMap(item);
+          }
+        });
+      });
+    }
+
     function formatFee(value) {
       if (value == null) return "-";
       return `${value.toLocaleString("ko-KR")}원`;
+    }
+
+    function getCheckedValues(container) {
+      return [...container.querySelectorAll('input[type="checkbox"]:checked')].map((input) => input.value);
+    }
+
+    function formatFilterTriggerText(values, options) {
+      if (!values.length) {
+        return "전체";
+      }
+      if (values.length === 1) {
+        const match = options.find((option) => option.value === values[0]);
+        return match?.label || values[0];
+      }
+      return `${values.length}개 선택`;
+    }
+
+    function renderPopoverOptions(container, options, selectedValues) {
+      container.innerHTML = options.map((option) => `
+        <label class="filter-popover-option">
+          <input type="checkbox" value="${option.value}" ${selectedValues.includes(option.value) ? "checked" : ""}>
+          <span class="filter-popover-option-text">${option.label}</span>
+        </label>
+      `).join("");
+    }
+
+    function closeAllFilterPopovers() {
+      filterPopoverControllers.forEach((controller) => controller.close());
+    }
+
+    function setupFilterPopover({
+      trigger,
+      triggerText,
+      popover,
+      optionsEl,
+      options,
+      getSelected,
+      setSelected,
+    }) {
+      const controller = {
+        close() {
+          popover.hidden = true;
+          trigger.setAttribute("aria-expanded", "false");
+          trigger.classList.remove("open");
+        },
+        open() {
+          closeAllFilterPopovers();
+          renderPopoverOptions(optionsEl, options, getSelected());
+          popover.hidden = false;
+          trigger.setAttribute("aria-expanded", "true");
+          trigger.classList.add("open");
+        },
+        applyTriggerStyle() {
+          const hasValue = getSelected().length > 0;
+          trigger.classList.toggle("has-value", hasValue);
+          triggerText.textContent = formatFilterTriggerText(getSelected(), options);
+        },
+      };
+
+      trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (popover.hidden) {
+          controller.open();
+        } else {
+          controller.close();
+        }
+      });
+
+      popover.querySelector('[data-action="reset"]').addEventListener("click", () => {
+        renderPopoverOptions(optionsEl, options, []);
+      });
+
+      popover.querySelector('[data-action="apply"]').addEventListener("click", () => {
+        setSelected(getCheckedValues(optionsEl));
+        controller.applyTriggerStyle();
+        controller.close();
+        state.page = 1;
+        loadData();
+      });
+
+      popover.addEventListener("click", (event) => {
+        event.stopPropagation();
+      });
+
+      controller.applyTriggerStyle();
+      filterPopoverControllers.push(controller);
+      return controller;
+    }
+
+    function initFilterPopovers() {
+      setupFilterPopover({
+        trigger: els.regionTrigger,
+        triggerText: els.regionTriggerText,
+        popover: els.regionPopover,
+        optionsEl: els.regionChecks,
+        options: REGION_FILTER_OPTIONS,
+        getSelected: () => state.selectedRegions,
+        setSelected: (values) => { state.selectedRegions = values; },
+      });
+
+      setupFilterPopover({
+        trigger: els.cadyTrigger,
+        triggerText: els.cadyTriggerText,
+        popover: els.cadyPopover,
+        optionsEl: els.cadyChecks,
+        options: CADY_FILTER_OPTIONS,
+        getSelected: () => state.selectedCady,
+        setSelected: (values) => { state.selectedCady = values; },
+      });
+
+      document.addEventListener("click", () => {
+        closeAllFilterPopovers();
+      });
     }
 
     function getQueryParams(refresh = false) {
@@ -678,10 +1258,10 @@
         rd_date: state.selectedDate || "",
         time_from: timeFrom || "",
         time_to: timeTo || "",
-        region: els.regionFilter.value || "",
+        region: state.selectedRegions.join(","),
         jitype: state.jitype || "",
         clubname: els.clubname.value || "",
-        cady_chk: els.cadyChk.value || "",
+        cady_chk: state.selectedCady.join(","),
       });
       if (refresh) {
         params.set("refresh", "true");
@@ -735,29 +1315,34 @@
     }
 
     function renderRows(items) {
-      let rows = [...items];
-      const activeSort = state.clientSort;
-      const activeDir = state.clientSort ? state.clientSortDir : state.sortDir;
+      const rows = getDisplayRows(items);
+      const parts = [];
 
-      if (activeSort) {
-        rows.sort((a, b) => compareItems(a, b, activeSort, activeDir));
+      for (const item of rows) {
+        const key = rowKey(item);
+        const selected = mapState.selectedKey === key;
+        parts.push(`
+          <tr class="data-row${selected ? " selected" : ""}" data-row-key="${key}">
+            <td>${sourceLabel(item.source)}</td>
+            <td>${regionBadge(item.region)}</td>
+            <td>${item.booking_date}</td>
+            <td>${item.tee_time}</td>
+            <td>${item.includes || "-"}</td>
+            <td class="course">${item.golf_course}</td>
+            <td>${item.holes}</td>
+            <td class="fee">${formatFee(item.green_fee)}</td>
+            <td>${item.caddy}</td>
+            <td><span class="${joinTypeBadgeClass(item.join_type)}">${item.join_type}</span></td>
+            <td><a class="link" href="${item.source_url}" target="_blank" rel="noopener">원문</a></td>
+          </tr>
+        `);
+        if (selected) {
+          parts.push(renderMapExpandRow(item));
+        }
       }
 
-      els.tbody.innerHTML = rows.map((item) => `
-        <tr>
-          <td>${sourceLabel(item.source)}</td>
-          <td>${regionBadge(item.region)}</td>
-          <td>${item.booking_date}</td>
-          <td>${item.tee_time}</td>
-          <td>${item.includes || "-"}</td>
-          <td class="course">${item.golf_course}</td>
-          <td>${item.holes}</td>
-          <td class="fee">${formatFee(item.green_fee)}</td>
-          <td>${item.caddy}</td>
-          <td><span class="${joinTypeBadgeClass(item.join_type)}">${item.join_type}</span></td>
-          <td><a class="link" href="${item.source_url}" target="_blank" rel="noopener">원문</a></td>
-        </tr>
-      `).join("");
+      els.tbody.innerHTML = parts.join("");
+      bindRowEvents();
     }
 
     function renderPagination() {
@@ -820,6 +1405,7 @@
       const requestedSource = getSelectedSource();
       state.source = requestedSource;
       if (!silent) {
+        collapseMap();
         els.status.textContent = refresh
           ? "이전 데이터를 보여 주며 백그라운드 갱신 중..."
           : requestedSource === "all"
@@ -952,13 +1538,12 @@
       });
     });
 
-    ["regionFilter", "cadyChk", "clubname"].forEach((id) => {
-      document.getElementById(id).addEventListener("change", () => {
-        state.page = 1;
-        loadData();
-      });
+    els.clubname.addEventListener("change", () => {
+      state.page = 1;
+      loadData();
     });
 
+    initFilterPopovers();
     renderDateChips();
     renderTimeChips();
     loadData();
